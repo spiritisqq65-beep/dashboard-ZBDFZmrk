@@ -1072,11 +1072,10 @@ function exportToHTML() {
 document.addEventListener('DOMContentLoaded', function() {
   document.getElementById('footerDate').textContent = new Date().toLocaleDateString('ru-RU');
   renderSourceTabs();
-  if (typeof EMBEDDED_DATA !== 'undefined' && EMBEDDED_DATA) {
-    loadEmbeddedData(EMBEDDED_DATA);
-  } else {
-    loadFromBrowser();
-  }
+  
+  // ✅ Автозагрузка данных с сервера
+  loadDataFromServer();
+  
   const uploadBtn = document.getElementById('uploadBtn');
   const fileInput = document.getElementById('fileInput');
   if (uploadBtn && fileInput) uploadBtn.addEventListener('click', function() { fileInput.click(); });
@@ -1091,55 +1090,90 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 });
 
-function filterByLeaderCompany() {
-  if (!leaderCompanyName) return;
-  document.getElementById('filterCompany').value = leaderCompanyName;
-  document.getElementById('filterMonth').value = 'all';
-  document.getElementById('filterWeek').value = 'all';
-  document.getElementById('filterLogin').value = '';
-  applyFilters();
-  showStatus('🎯 Фильтр по компании: ' + leaderCompanyName, 'success');
-}
-
-function filterByLeaderEmployee() {
-  if (!leaderEmployeeCompany) return;
-  document.getElementById('filterCompany').value = leaderEmployeeCompany;
-  document.getElementById('filterMonth').value = 'all';
-  document.getElementById('filterWeek').value = 'all';
-  document.getElementById('filterLogin').value = '';
-  applyFilters();
-  showStatus('🎯 Фильтр по компании сотрудника: ' + leaderEmployeeCompany, 'success');
-}
-
-function renderSourceTabs() {
-  const tabsContainer = document.getElementById('sourceTabs');
-  const existingTabs = tabsContainer.querySelectorAll('.tab');
-  existingTabs.forEach(function(tab) { tab.remove(); });
-  Object.values(dataSources).forEach(function(source) {
-    const tab = document.createElement('div');
-    tab.className = 'tab' + (source.id === activeSourceId ? ' active' : '');
-    tab.onclick = function() { switchSource(source.id); };
-    tab.innerHTML = '<span>' + source.name + '</span><span class="count">' + source.violations.length + '</span> <button class="btn-danger" onclick="event.stopPropagation(); removeSource(\'' + source.id + '\')">✕</button>';
-    tabsContainer.appendChild(tab);
-  });
-  const activeSource = dataSources[activeSourceId];
-  if (activeSource) {
-    document.getElementById('activeSourceInfo').textContent = 'Активный: ' + activeSource.fileName + ' (' + activeSource.violations.length + ' нар.)';
-    document.getElementById('footerFileName').textContent = activeSource.fileName;
-  } else {
-    document.getElementById('activeSourceInfo').textContent = 'Активный: не выбран';
+// ✅ Функция загрузки Excel с GitHub
+async function loadDataFromServer() {
+  try {
+    log('🌐 Загрузка данных с сервера...', 'ok');
+    showStatus('⏳ Загрузка данных...', 'info');
+    
+    // Путь к файлу в том же репозитории (относительный путь!)
+    const response = await fetch('data.xlsx');
+    
+    if (!response.ok) {
+      throw new Error('Файл data.xlsx не найден (HTTP ' + response.status + ')');
+    }
+    
+    const arrayBuffer = await response.arrayBuffer();
+    const data = new Uint8Array(arrayBuffer);
+    const workbook = XLSX.read(data, {type: 'array', cellDates: false});
+    
+    log('📑 Листов в файле: ' + workbook.SheetNames.length, 'ok');
+    
+    const violations = [];
+    let detailSheet = null, volumeSheet = null, loginDatesSheet = null, rowsSheet = null;
+    
+    for (let ni = 0; ni < workbook.SheetNames.length; ni++) {
+      const name = workbook.SheetNames[ni];
+      const lower = name.toLowerCase();
+      if (lower.includes('выжимка') && !lower.includes('топ') && !lower.includes('логин')) detailSheet = workbook.Sheets[name];
+      if (lower.includes('объем') || lower.includes('объём') || lower.includes('собранн')) volumeSheet = workbook.Sheets[name];
+      if (lower.includes('дата') && lower.includes('логин')) loginDatesSheet = workbook.Sheets[name];
+      if (lower.includes('собрано строк') || lower.includes('собрано')) rowsSheet = workbook.Sheets[name];
+    }
+    
+    if (detailSheet) parseDetailSheet(detailSheet, violations);
+    let volumeData = volumeSheet ? parseVolumeSheet(volumeSheet) : null;
+    let loginDatesData = {};
+    if (loginDatesSheet) {
+      loginDatesData = parseLoginDates(loginDatesSheet);
+      log('✅ Таблица дат логинов: ' + Object.keys(loginDatesData).length + ' записей', 'ok');
+    }
+    let rowsData = {};
+    let rowsMeta = { hasZones: false };
+    if (rowsSheet) {
+      rowsData = parseRowsSheet(rowsSheet, rowsMeta);
+      log('✅ Таблица собранных строк: ' + Object.keys(rowsData).length + ' логинов', 'ok');
+    }
+    if (!rowsMeta.hasZones) {
+      for (let ni = 0; ni < workbook.SheetNames.length; ni++) {
+        const m = { hasZones: false };
+        const parsed = parseRowsSheet(workbook.Sheets[workbook.SheetNames[ni]], m);
+        if (m.hasZones && Object.keys(parsed).length > 0) {
+          rowsData = parsed;
+          log('✅ Зоны найдены в листе: ' + workbook.SheetNames[ni], 'ok');
+          break;
+        }
+      }
+    }
+    
+    const sourceId = 'server_' + Date.now();
+    dataSources[sourceId] = { 
+      id: sourceId, 
+      name: '🌐 Сервер: ' + new Date().toLocaleDateString('ru-RU'),
+      fileName: 'data.xlsx',
+      violations: violations, 
+      volumeData: volumeData, 
+      loginDates: loginDatesData, 
+      rowsData: rowsData,
+      color: '#3498db'
+    };
+    activeSourceId = sourceId;
+    
+    renderSourceTabs();
+    updateFilters();
+    updateViolationStats();
+    applyFilters();
+    
+    showStatus('✅ Данные загружены: ' + violations.length + ' нарушений', 'success');
+    log('✅ Готово! Можно фильтровать', 'ok');
+    
+  } catch (error) {
+    log('❌ Ошибка загрузки: ' + error.message, 'err');
+    showStatus('⚠️ Не удалось загрузить данные с сервера. Попробуйте загрузить файл вручную.', 'error');
+    // Fallback: пробуем localStorage
+    loadFromBrowser();
   }
 }
-
-function switchSource(sourceId) {
-  if (!dataSources[sourceId]) return;
-  activeSourceId = sourceId;
-  renderSourceTabs();
-  updateFilters();
-  updateViolationStats();
-  applyFilters();
-}
-
 function removeSource(sourceId) {
   if (!confirm('Удалить этот источник?')) return;
   delete dataSources[sourceId];
