@@ -1,0 +1,2050 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Дашборд нарушений ЗМРК.ЗБДФ / Дисциплинарные</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Tahoma, sans-serif; background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); color: #333; padding: 20px; min-height: 100vh; }
+  .dashboard { max-width: 2100px; margin: 0 auto; }
+  header { background: rgba(255,255,255,0.97); padding: 20px 30px; border-radius: 15px; margin-bottom: 20px; box-shadow: 0 8px 32px rgba(0,0,0,0.2); }
+  header h1 { color: #1e3c72; font-size: 26px; margin-bottom: 5px; }
+  header p { color: #666; font-size: 14px; }
+  .source-tabs { background: rgba(255,255,255,0.97); padding: 15px 25px; border-radius: 15px; margin-bottom: 20px; box-shadow: 0 8px 32px rgba(0,0,0,0.2); }
+  .source-tabs h3 { color: #1e3c72; font-size: 15px; margin-bottom: 12px; }
+  .tabs { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .tab { padding: 10px 20px; border: 2px solid #ddd; border-radius: 10px; background: white; cursor: pointer; font-size: 14px; font-weight: 600; transition: all 0.3s; display: flex; align-items: center; gap: 8px; }
+  .tab:hover { border-color: #3498db; background: #f0f8ff; }
+  .tab.active { background: #1e3c72; color: white; border-color: #1e3c72; }
+  .tab .count { background: rgba(0,0,0,0.12); padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+  .tab-add-btn { padding: 10px 20px; border: 2px dashed #27ae60; border-radius: 10px; background: white; color: #27ae60; cursor: pointer; font-size: 14px; font-weight: 600; transition: all 0.3s; display: inline-flex; align-items: center; gap: 8px; }
+  .tab-add-btn:hover { background: #27ae60; color: white; }
+  .source-info { display: inline-block; padding: 4px 12px; background: #e3f2fd; color: #1565c0; border-radius: 12px; font-size: 13px; margin-left: 10px; }
+  .control-panel { background: rgba(255,255,255,0.97); padding: 20px 30px; border-radius: 15px; margin-bottom: 20px; box-shadow: 0 8px 32px rgba(0,0,0,0.2); }
+  .control-panel h3 { color: #1e3c72; font-size: 16px; margin-bottom: 15px; }
+  .filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+  .filter-group { display: flex; flex-direction: column; gap: 5px; }
+  .filter-group label { font-size: 12px; color: #666; font-weight: 600; }
+  .filter-group select, .filter-group input { padding: 8px 12px; border: 2px solid #ddd; border-radius: 8px; font-size: 14px; background: white; min-width: 140px; }
+  .filter-group input[type="text"] { min-width: 200px; }
+  .filter-group select:focus, .filter-group input:focus { outline: none; border-color: #3498db; }
+  .btn { padding: 10px 20px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.3s; }
+  .btn-primary { background: #3498db; color: white; }
+  .btn-primary:hover { background: #2980b9; }
+  .btn-success { background: #27ae60; color: white; }
+  .btn-success:hover { background: #229954; }
+  .btn-warning { background: #f39c12; color: white; }
+  .btn-warning:hover { background: #e67e22; }
+  .btn-danger { background: #e74c3c; color: white; padding: 6px 12px; font-size: 12px; }
+  .btn-danger:hover { background: #c0392b; }
+  .status { margin-top: 10px; padding: 10px; border-radius: 8px; font-size: 14px; }
+  .status.success { background: #d4edda; color: #155724; }
+  .status.error { background: #f8d7da; color: #721c24; }
+  .status.info { background: #d1ecf1; color: #0c5460; }
+  .status.storage { background: #fff3cd; color: #856404; border-left: 4px solid #f39c12; }
+  .active-filters { margin-top: 10px; padding: 8px 12px; background: #e3f2fd; border-radius: 8px; font-size: 13px; color: #1565c0; }
+  .debug-log { margin-top: 10px; padding: 10px; background: #f5f5f5; border-radius: 8px; font-size: 11px; font-family: 'Courier New', monospace; max-height: 300px; overflow-y: auto; display: none; border: 1px solid #ddd; }
+  .debug-log.show { display: block; }
+  .debug-log div { padding: 2px 0; border-bottom: 1px solid #eee; }
+  .debug-log .err { color: #c0392b; }
+  .debug-log .ok { color: #27ae60; }
+  .debug-log .warn { color: #e67e22; }
+  .toggle-debug { background: none; border: 1px solid #95a5a6; color: #7f8c8d; padding: 4px 10px; border-radius: 4px; font-size: 11px; cursor: pointer; }
+  .kpi-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 20px; }
+  .kpi-card { background: rgba(255,255,255,0.97); padding: 18px; border-radius: 15px; box-shadow: 0 8px 32px rgba(0,0,0,0.15); border-left: 5px solid; }
+  .kpi-card.total { border-color: #e74c3c; }
+  .kpi-card.month { border-color: #f39c12; }
+  .kpi-card.week { border-color: #3498db; }
+  .kpi-card.company { border-color: #27ae60; }
+  .kpi-card.employee { border-color: #9b59b6; }
+  .kpi-card.trend { border-color: #e67e22; }
+  .kpi-label { font-size: 12px; color: #666; text-transform: uppercase; letter-spacing: 1px; }
+  .kpi-value { font-size: 28px; font-weight: bold; color: #1e3c72; margin-top: 5px; }
+  .kpi-sub { font-size: 11px; color: #888; margin-top: 4px; }
+  .kpi-card.company.clickable, .kpi-card.employee.clickable { cursor: pointer; transition: all 0.3s; position: relative; }
+  .kpi-card.company.clickable:hover, .kpi-card.employee.clickable:hover { transform: translateY(-3px); box-shadow: 0 12px 24px rgba(39,174,96,0.3); background: #f0fff4; }
+  .grid-4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+  @media (max-width: 1500px) { .grid-4 { grid-template-columns: 1fr 1fr; } }
+  .card { background: rgba(255,255,255,0.97); padding: 20px; border-radius: 15px; box-shadow: 0 8px 32px rgba(0,0,0,0.15); }
+  .card h2 { color: #1e3c72; font-size: 17px; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 2px solid #eee; }
+  .card .subtitle { color: #888; font-size: 12px; margin-top: -10px; margin-bottom: 12px; font-style: italic; }
+  .table-controls { display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; align-items: flex-end; }
+  .chart-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 2px solid #eee; }
+  .chart-header h2 { margin: 0; padding: 0; border: none; }
+  .chart-header .subtitle { margin: 5px 0 0 0; }
+  .period-selector { display: flex; gap: 8px; align-items: center; background: #f0f4f8; padding: 8px 12px; border-radius: 10px; }
+  .period-selector label { font-weight: 600; color: #1e3c72; font-size: 13px; margin: 0; }
+  .period-selector select { padding: 6px 10px; border: 2px solid #3498db; border-radius: 6px; font-size: 14px; font-weight: 600; background: white; cursor: pointer; min-width: 140px; }
+  .chart-container { position: relative; height: 380px; }
+  
+  /* ✅ ИСПРАВЛЕННЫЕ СТИЛИ ТАБЛИЦЫ */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; background: white; }
+  th { background: #1e3c72; color: white; padding: 10px 8px; text-align: left; font-weight: 600; }
+  td { padding: 8px; border-bottom: 1px solid #eee; vertical-align: top; color: #333; background: white; }
+  tr { background: white; }
+  tr:hover { background: #f0f7ff; }
+  
+  .rank { display: inline-block; width: 24px; height: 24px; background: #3498db; color: white; border-radius: 50%; text-align: center; line-height: 24px; font-weight: bold; font-size: 12px; }
+  .rank.top1 { background: #e74c3c; }
+  .rank.top2 { background: #e67e22; }
+  .rank.top3 { background: #f39c12; }
+  .bar-cell { position: relative; background: #f0f0f0; border-radius: 4px; overflow: hidden; height: 20px; }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, #3498db, #2a5298); border-radius: 4px; }
+  .bar-value { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font-weight: bold; color: #1e3c72; font-size: 12px; }
+  .week-badge { display: inline-block; padding: 2px 8px; background: #e3f2fd; color: #1565c0; border-radius: 10px; font-size: 11px; margin-right: 4px; }
+  .week-badge.current { background: #1e3c72; color: white; }
+  .month-badge { display: inline-block; padding: 2px 8px; background: #fff3e0; color: #e65100; border-radius: 10px; font-size: 11px; margin-right: 4px; }
+  .month-badge.current { background: #f39c12; color: white; }
+  .login-cell { display: flex; flex-direction: column; gap: 4px; }
+  .login-name { font-weight: 600; font-size: 13px; color: #1e3c72; }
+  .login-name.trainee { color: #9b59b6; font-weight: bold; }
+  .login-name.critical { color: #000000; font-weight: bold; }
+  .trainee-badge { display: inline-block; background: #9b59b6; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: bold; margin-left: 5px; }
+  .critical-badge { display: inline-block; background: #000000; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: bold; margin-left: 5px; }
+  .login-date-info { font-size: 11px; color: #666; font-style: italic; }
+  .login-date-info .days-count { color: #1e3c72; font-weight: 600; }
+  .company-cell { display: flex; flex-direction: column; gap: 4px; }
+  .company-name { font-weight: 600; font-size: 13px; color: #333; }
+  .trend-indicator { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; width: fit-content; }
+  .trend-indicator.better { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
+  .trend-indicator.medium { background: #fff9c4; color: #f57f17; border: 1px solid #fff176; }
+  .trend-indicator.worse { background: #ffebee; color: #c62828; border: 1px solid #ef9a9a; }
+  .trend-indicator.unchanged { background: #4a0000; color: #ffffff; border: 1px solid #8b0000; }
+  .trend-indicator.trainee { background: #f3e5f5; color: #6f42c1; border: 1px solid #9b59b6; }
+  .trend-indicator.new { background: #fff3e0; color: #e65100; border: 1px solid #ffb74d; }
+  .trend-indicator.critical { background: #000000; color: #ffffff; border: 1px solid #000000; }
+  .trend-indicator .arrow { font-size: 13px; }
+  .legend-info { display: flex; gap: 15px; flex-wrap: wrap; margin-bottom: 10px; font-size: 12px; align-items: center; }
+  .legend-item { display: flex; align-items: center; gap: 5px; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .legend-dot.better { background: #27ae60; }
+  .legend-dot.medium { background: #f39c12; }
+  .legend-dot.worse { background: #e74c3c; }
+  .legend-dot.unchanged { background: #8b0000; }
+  .legend-dot.trainee { background: #9b59b6; }
+  .legend-dot.new { background: #e67e22; }
+  .legend-dot.critical { background: #000000; }
+  .trend-stats-container { display: flex; gap: 10px; margin-left: auto; flex-wrap: wrap; align-items: stretch; }
+  .trend-stat-block { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 12px; background: white; border-radius: 10px; border: 2px solid; min-width: 90px; transition: transform 0.2s; }
+  .trend-stat-block:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+  .trend-stat-block.better { border-color: #27ae60; }
+  .trend-stat-block.medium { border-color: #f39c12; }
+  .trend-stat-block.unchanged { border-color: #8b0000; }
+  .trend-stat-block.new { border-color: #e67e22; }
+  .trend-stat-block.trainee { border-color: #9b59b6; }
+  .trend-stat-block.critical { border-color: #000000; }
+  .trend-stat-block .stat-icon { font-size: 20px; line-height: 1; }
+  .trend-stat-block .stat-count { font-size: 22px; font-weight: bold; line-height: 1; }
+  .trend-stat-block.better .stat-count { color: #27ae60; }
+  .trend-stat-block.medium .stat-count { color: #f39c12; }
+  .trend-stat-block.unchanged .stat-count { color: #8b0000; }
+  .trend-stat-block.new .stat-count { color: #e67e22; }
+  .trend-stat-block.trainee .stat-count { color: #9b59b6; }
+  .trend-stat-block.critical .stat-count { color: #000000; }
+  .trend-stat-block .stat-label { font-size: 10px; color: #666; text-align: center; line-height: 1.2; font-weight: 600; }
+  .trainee-counter { display: inline-flex; align-items: center; gap: 12px; background: #f3e5f5; border: 2px solid #9b59b6; border-radius: 12px; padding: 8px 16px; font-size: 13px; font-weight: 600; color: #6f42c1; }
+  .trainee-counter .week-block { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px; background: white; border-radius: 8px; border: 1px solid #e0d5e8; }
+  .trainee-counter .week-label { font-size: 12px; color: #6f42c1; font-weight: bold; text-align: center; }
+  .trainee-counter .week-stats { display: flex; gap: 8px; align-items: center; }
+  .trainee-counter .stat-item { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+  .trainee-counter .stat-icon { font-size: 14px; }
+  .trainee-counter .stat-value { background: #9b59b6; color: white; padding: 2px 8px; border-radius: 10px; font-weight: bold; font-size: 13px; min-width: 24px; text-align: center; }
+  .trainee-counter .stat-value.violations { background: #e74c3c; }
+  .trainee-counter .divider { width: 2px; height: 44px; background: #9b59b6; opacity: 0.3; }
+  .trainee-counter .new-badge { font-size: 9px; color: #27ae60; font-weight: bold; text-align: center; display: block; margin-top: 2px; }
+  .rows-cell { text-align: center; vertical-align: middle; }
+  .rows-cell .rows-value { display: inline-block; padding: 6px 12px; border-radius: 12px; font-weight: bold; font-size: 14px; min-width: 70px; text-align: center; margin: 2px 0; }
+  .rows-cell .rows-value.high { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
+  .rows-cell .rows-value.medium { background: #fff9c4; color: #f57f17; border: 1px solid #fff176; }
+  .rows-cell .rows-value.low { background: #ffebee; color: #c62828; border: 1px solid #ef9a9a; }
+  .rows-cell .rows-value.zero { background: #f5f5f5; color: #9e9e9e; border: 1px solid #e0e0e0; }
+  .rows-cell .rows-label { display: block; font-size: 10px; color: #666; font-weight: normal; margin-top: 2px; }
+  .rows-cell .rows-diff { display: block; font-size: 11px; font-weight: 600; margin-top: 4px; }
+  .rows-cell .rows-diff.positive { color: #27ae60; }
+  .rows-cell .rows-diff.negative { color: #e74c3c; }
+  .rows-cell .rows-diff.neutral { color: #888; }
+  .shifts-cell { text-align: center; vertical-align: middle; }
+  .shifts-cell .shifts-value { display: inline-block; padding: 6px 12px; border-radius: 12px; font-weight: bold; font-size: 14px; min-width: 50px; text-align: center; margin: 2px 0; background: #e3f2fd; color: #1565c0; border: 1px solid #90caf9; }
+  .shifts-cell .shifts-value.zero { background: #f5f5f5; color: #9e9e9e; border: 1px solid #e0e0e0; }
+  .shifts-cell .shifts-label { display: block; font-size: 10px; color: #666; font-weight: normal; margin-top: 2px; }
+  .shifts-cell .shifts-diff { display: block; font-size: 11px; font-weight: 600; margin-top: 4px; }
+  .shifts-cell .shifts-diff.positive { color: #27ae60; }
+  .shifts-cell .shifts-diff.negative { color: #e74c3c; }
+  .shifts-cell .shifts-diff.neutral { color: #888; }
+  .error-percent-cell { text-align: center; vertical-align: middle; }
+  .error-percent-cell .error-percent-value { display: inline-block; padding: 6px 12px; border-radius: 12px; font-weight: bold; font-size: 14px; min-width: 70px; text-align: center; margin: 2px 0; }
+  .error-percent-cell .error-percent-value.low { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
+  .error-percent-cell .error-percent-value.medium { background: #fff9c4; color: #f57f17; border: 1px solid #fff176; }
+  .error-percent-cell .error-percent-value.high { background: #ffebee; color: #c62828; border: 1px solid #ef9a9a; }
+  .error-percent-cell .error-percent-value.critical { background: #000000; color: #ffffff; border: 1px solid #000000; }
+  .error-percent-cell .error-percent-value.zero { background: #f5f5f5; color: #9e9e9e; border: 1px solid #e0e0e0; }
+  .error-percent-cell .error-percent-label { display: block; font-size: 10px; color: #666; font-weight: normal; margin-top: 2px; }
+  .error-percent-cell .error-percent-diff { display: block; font-size: 11px; font-weight: 600; margin-top: 4px; }
+  .error-percent-cell .error-percent-diff.positive { color: #27ae60; }
+  .error-percent-cell .error-percent-diff.negative { color: #e74c3c; }
+  .error-percent-cell .error-percent-diff.neutral { color: #888; }
+  .avg-violations-cell { text-align: center; vertical-align: middle; }
+  .avg-violations-cell .avg-value { display: inline-block; padding: 6px 12px; border-radius: 12px; font-weight: bold; font-size: 14px; min-width: 50px; text-align: center; margin: 2px 0; background: #fce4ec; color: #c62828; border: 1px solid #ef9a9a; }
+  .avg-violations-cell .avg-value.zero { background: #e8f5e9; color: #2e7d32; border: 1px solid #a5d6a7; }
+  .avg-violations-cell .avg-value.high { background: #ffebee; color: #c62828; border: 1px solid #ef9a9a; }
+  .avg-violations-cell .avg-value.medium { background: #fff3e0; color: #e65100; border: 1px solid #ffb74d; }
+  .avg-violations-cell .avg-value.critical { background: #000000; color: #ffffff; border: 1px solid #000000; }
+  .avg-violations-cell .avg-label { display: block; font-size: 10px; color: #666; font-weight: normal; margin-top: 2px; }
+  .violation-filter-bar { background: #f0f4f8; padding: 12px 16px; border-radius: 10px; margin-bottom: 15px; display: flex; gap: 15px; align-items: center; flex-wrap: wrap; }
+  .violation-filter-bar label { font-weight: 600; color: #1e3c72; font-size: 13px; }
+  .violation-filter-bar select { padding: 6px 10px; border: 2px solid #3498db; border-radius: 6px; font-size: 14px; font-weight: 600; background: white; cursor: pointer; min-width: 140px; }
+  .violation-filter-bar .violation-stats { font-size: 12px; color: #666; font-style: italic; }
+  .violation-filter-bar .violation-stats .stat-zbdf { color: #1565c0; font-weight: 600; }
+  .violation-filter-bar .violation-stats .stat-zmrk { color: #e65100; font-weight: 600; }
+  .violation-filter-bar .violation-stats .stat-other { color: #666; }
+  .disciplinary-alert { background: #fff3cd; border: 2px solid #ffc107; border-radius: 8px; padding: 10px 15px; margin: 10px 0; display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: #856404; }
+  .disciplinary-alert .alert-icon { font-size: 20px; }
+  .disciplinary-alert .alert-details { display: block; font-size: 11px; font-weight: normal; color: #666; margin-top: 4px; }
+  footer { text-align: center; color: rgba(255,255,255,0.7); font-size: 12px; margin-top: 20px; padding: 10px; }
+</style>
+</head>
+<body>
+<div class="dashboard">
+<header>
+  <h1>📊 Дашборд нарушений ЗМРК.ЗБДФ / Дисциплинарные</h1>
+  <p>Динамика, тенденции и фильтрация по компаниям и сотрудникам</p>
+</header>
+
+<div class="source-tabs">
+  <h3>📂 Источники данных <span class="source-info" id="activeSourceInfo">Активный: не выбран</span></h3>
+  <div class="tabs" id="sourceTabs">
+    <button type="button" class="tab-add-btn" id="uploadBtn">➕ Загрузить файл</button>
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept=".xlsx,.xls" multiple style="display:none" onchange="handleFileSelect(event)">
+
+<div class="control-panel">
+  <h3>🔧 Панель управления</h3>
+  <div class="filters">
+    <div class="filter-group"><label>Месяц</label><select id="filterMonth"><option value="all">Все месяцы</option></select></div>
+    <div class="filter-group"><label>Неделя</label><select id="filterWeek"><option value="all">Все недели</option></select></div>
+    <div class="filter-group"><label>Дата с</label><input type="date" id="filterDateFrom"></div>
+    <div class="filter-group"><label>Дата по</label><input type="date" id="filterDateTo"></div>
+    <div class="filter-group"><label>Компания</label><select id="filterCompany"><option value="all">Все компании</option></select></div>
+    <div class="filter-group"><label>Логин (поиск)</label><input type="text" id="filterLogin" placeholder="Начните вводить логин..." list="loginList"><datalist id="loginList"></datalist></div>
+    <button class="btn btn-primary" onclick="applyFilters()">🔍 Применить</button>
+    <button class="btn btn-success" onclick="resetFilters()">🔄 Сбросить</button>
+    <button class="btn btn-warning" onclick="exportToHTML()">📤 Выгрузить HTML</button>
+    <button class="toggle-debug" onclick="toggleDebug()">🐛 Лог</button>
+  </div>
+  <div id="storageStatus" class="status storage" style="display:none;"></div>
+  <div id="activeFilters" class="active-filters" style="display:none;"></div>
+  <div id="debugLog" class="debug-log"></div>
+  <div id="statusMessage"></div>
+</div>
+
+<div class="kpi-row">
+  <div class="kpi-card total"><div class="kpi-label">Всего нарушений</div><div class="kpi-value" id="kpiTotal">0</div><div class="kpi-sub" id="kpiTotalSub">за период</div></div>
+  <div class="kpi-card month"><div class="kpi-label">Пик месяца</div><div class="kpi-value" id="kpiMonth" style="font-size:20px;">-</div><div class="kpi-sub" id="kpiMonthSub">-</div></div>
+  <div class="kpi-card week"><div class="kpi-label">Пик недели</div><div class="kpi-value" id="kpiWeek" style="font-size:20px;">-</div><div class="kpi-sub" id="kpiWeekSub">-</div></div>
+  <div class="kpi-card company clickable" id="kpiCompanyCard" onclick="filterByLeaderCompany()"><div class="kpi-label">Компания-лидер</div><div class="kpi-value" id="kpiCompany" style="font-size:18px;">-</div><div class="kpi-sub" id="kpiCompanySub">-</div></div>
+  <div class="kpi-card employee clickable" id="kpiEmployeeCard" onclick="filterByLeaderEmployee()"><div class="kpi-label">Сотрудник-лидер</div><div class="kpi-value" id="kpiEmployee" style="font-size:18px;">-</div><div class="kpi-sub" id="kpiEmployeeSub">-</div></div>
+  <div class="kpi-card trend"><div class="kpi-label">Общая тенденция</div><div class="kpi-value" id="kpiTrend" style="font-size:20px;">-</div><div class="kpi-sub" id="kpiTrendSub">сравнение периодов</div></div>
+</div>
+
+<div class="grid-4">
+  <div class="card"><h2>📈 Динамика нарушений по месяцам</h2><p class="subtitle" style="color:#27ae60;font-weight:600;">✅ Последние 6 месяцев</p><div class="chart-container"><canvas id="monthChart"></canvas></div></div>
+  <div class="card"><h2>📅 Динамика нарушений по неделям</h2><p class="subtitle" style="color:#27ae60;font-weight:600;">✅ Последние 8 недель</p><div class="chart-container"><canvas id="weekChart"></canvas></div></div>
+  <div class="card"><h2>👤 Детальные нарушения по неделям</h2><p class="subtitle" id="employeeDetailSubtitle">Выберите сотрудника в фильтре "Логин"</p><div id="disciplinaryAlertDetail" style="display:none;"></div><div class="chart-container"><canvas id="employeeDetailChart"></canvas></div></div>
+  <div class="card"><h2>🗺️ Строки по участкам (Мезонин / Полы)</h2><p class="subtitle" id="employeeZoneSubtitle">Выберите сотрудника в фильтре "Логин"</p><div class="chart-container"><canvas id="employeeZoneChart"></canvas></div></div>
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+  <div class="chart-header">
+    <div><h2>🏢 Тенденция по компаниям</h2><p class="subtitle" id="companyTrendSubtitle">Тренд за последние 2 месяца</p></div>
+    <div class="period-selector">
+      <label for="companyTrendPeriod">📊 Период:</label>
+      <select id="companyTrendPeriod">
+        <option value="weeks">Последние 2 недели</option>
+        <option value="months" selected>Последние 2 месяца</option>
+      </select>
+    </div>
+  </div>
+  <div class="legend-info">
+    <div class="legend-item"><span class="legend-dot better"></span> <b>Улучшил</b> (снижение)</div>
+    <div class="legend-item"><span class="legend-dot worse"></span> <b>Незначительное улучшение</b></div>
+    <div class="legend-item"><span class="legend-dot unchanged"></span> <b>Без изменений/или хуже</b></div>
+  </div>
+  <div class="table-controls">
+    <div class="filter-group"><label>Сортировка</label><select id="compTrendSort"><option value="worse">📈 Сначала незначительное улучшение</option><option value="better">📉 Сначала улучшившие</option><option value="total">По общему количеству</option></select></div>
+    <div class="filter-group"><label>Показать</label><select id="compTrendLimit"><option value="20">Топ-20</option><option value="50">Топ-50</option><option value="all">Всех</option></select></div>
+  </div>
+  <table id="companyTrendTable"><thead id="companyTrendThead"><tr><th style="width:40px;">#</th><th>Компания / Тренд</th><th id="compTrendHeader1">Месяц 1</th><th id="compTrendHeader2">Месяц 2</th><th>Тренд</th><th style="width:30%;">Динамика</th></tr></thead><tbody></tbody></table>
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+  <div class="chart-header">
+    <div><h2>👥 Тенденция по сотрудникам</h2><p class="subtitle">Сравнение нарушений между периодами по каждому сотруднику</p></div>
+    <div class="period-selector"><label for="empTrendPeriod">📊 Период:</label><select id="empTrendPeriod"><option value="weeks" selected>Последние 2 недели</option><option value="months">Последние 3 месяца</option></select></div>
+  </div>
+  
+  <div class="violation-filter-bar">
+    <label>🎯 Фильтр по типу нарушения:</label>
+    <select id="filterViolationType">
+      <option value="all">Все типы</option>
+      <option value="ЗБДФ">ЗБДФ</option>
+      <option value="змрк">ЗМРК</option>
+    </select>
+    <span class="violation-stats" id="violationStats">Загрузите файл для просмотра статистики</span>
+  </div>
+  
+  <div class="legend-info">
+    <div class="legend-item"><span class="legend-dot better"></span> <b>Улучшил</b> (70-100% снижения)</div>
+    <div class="legend-item"><span class="legend-dot medium"></span> <b>Среднее улучшение</b> (20-60% снижения)</div>
+    <div class="legend-item"><span class="legend-dot unchanged"></span> <b>Без изменений/или хуже</b></div>
+    <div class="legend-item"><span class="legend-dot new"></span> <b>Новые нарушения</b> (0 → 1-7)</div>
+    <div class="legend-item"><span class="legend-dot worse"></span> <b>Незначительное улучшение</b></div>
+    <div class="legend-item"><span class="legend-dot trainee"></span> <b>Внимание ученик</b> (&lt;6 дней или нет даты)</div>
+    <div class="legend-item"><span class="legend-dot critical"></span> <b>Требуется обучение/отстранение</b> (&gt;20 на тек. неделе)</div>
+    
+    <div class="trend-stats-container" id="trendStatsContainer" style="display:none;">
+      <div class="trend-stat-block better"><div class="stat-icon">📉</div><div class="stat-count" id="statBetter">0</div><div class="stat-label">Улучшили</div></div>
+      <div class="trend-stat-block medium"><div class="stat-icon">📊</div><div class="stat-count" id="statMedium">0</div><div class="stat-label">Среднее улучшение</div></div>
+      <div class="trend-stat-block unchanged"><div class="stat-icon">➡️</div><div class="stat-count" id="statUnchanged">0</div><div class="stat-label">Без изменений/или хуже</div></div>
+      <div class="trend-stat-block new"><div class="stat-icon">🆕</div><div class="stat-count" id="statNew">0</div><div class="stat-label">Новые нарушения</div></div>
+      <div class="trend-stat-block trainee"><div class="stat-icon">⚠️</div><div class="stat-count" id="statTrainee">0</div><div class="stat-label">Ученики</div></div>
+      <div class="trend-stat-block critical"><div class="stat-icon">🚨</div><div class="stat-count" id="statCritical">0</div><div class="stat-label">Обучение/отстранение</div></div>
+    </div>
+    
+    <div class="trainee-counter" id="traineeCounter" style="display:none;">
+      <div class="week-block" id="week1Block">
+        <div class="week-label" id="week1Label">Нед. 1</div>
+        <div class="week-stats">
+          <div class="stat-item"><span class="stat-icon">👥</span><span class="stat-value" id="week1Trainees">0</span></div>
+          <div class="stat-item"><span class="stat-icon">⚠️</span><span class="stat-value violations" id="week1Violations">0</span></div>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="week-block" id="week2Block">
+        <div class="week-label" id="week2Label">Нед. 2</div>
+        <div class="week-stats">
+          <div class="stat-item"><span class="stat-icon">👥</span><span class="stat-value" id="week2Trainees">0</span></div>
+          <div class="stat-item"><span class="stat-icon">⚠️</span><span class="stat-value violations" id="week2Violations">0</span></div>
+        </div>
+        <span class="new-badge" id="week2NewBadge">только новые</span>
+      </div>
+    </div>
+  </div>
+  <div class="table-controls">
+    <div class="filter-group">
+      <label>Сортировка</label>
+      <select id="trendSort">
+        <option value="critical">🚨 Сначала критические (&gt;20)</option>
+        <option value="worse">📈 Сначала незначительное улучшение</option>
+        <option value="medium">📊 Сначала среднее улучшение</option>
+        <option value="better">📉 Сначала улучшившие</option>
+        <option value="lastWeek">📅 По последней неделе (убывание)</option>
+        <option value="trainee">⚠️ Сначала ученики</option>
+        <option value="total">По общему количеству</option>
+        <option value="avgViolations">📊 По среднему кол-ву нарушений (убывание)</option>
+        <optgroup label="📊 Собрано строк">
+          <option value="rowsLastDesc">📥 По собранным строкам (тек. нед.) ↓</option>
+          <option value="rowsLastAsc">📤 По собранным строкам (тек. нед.) ↑</option>
+          <option value="rowsPrevDesc">📥 По собранным строкам (пред. нед.) ↓</option>
+          <option value="rowsPrevAsc">📤 По собранным строкам (пред. нед.) ↑</option>
+        </optgroup>
+        <optgroup label="⚠️ % ошибок">
+          <option value="errorLastDesc">🔴 По % ошибок (тек. нед.) ↓</option>
+          <option value="errorLastAsc">🟢 По % ошибок (тек. нед.) ↑</option>
+          <option value="errorPrevDesc">🔴 По % ошибок (пред. нед.) ↓</option>
+          <option value="errorPrevAsc">🟢 По % ошибок (пред. нед.) ↑</option>
+        </optgroup>
+      </select>
+    </div>
+    <div class="filter-group"><label>Показать</label><select id="trendLimit"><option value="20">Топ-20</option><option value="50">Топ-50</option><option value="all">Всех</option></select></div>
+  </div>
+  <table id="trendTable">
+    <thead>
+      <tr>
+        <th style="width:40px;">#</th>
+        <th>Логин</th>
+        <th>Дата создания</th>
+        <th>Компания</th>
+        <th id="empTrendHeader1">Предыдущий период</th>
+        <th id="empTrendHeader2">Последний период</th>
+        <th style="width:110px;">Среднее кол-во нарушений<br><span style="font-size:10px;font-weight:normal;">(за 2 недели)</span></th>
+        <th>Тренд</th>
+        <th style="width:110px;">Собрано строк/день<br><span style="font-size:10px;font-weight:normal;">(пред. неделя)</span></th>
+        <th style="width:110px;">Собрано строк/день<br><span style="font-size:10px;font-weight:normal;">(тек. неделя)</span></th>
+        <th style="width:110px;">Отработано смен<br><span style="font-size:10px;font-weight:normal;">(пред. неделя)</span></th>
+        <th style="width:110px;">Отработано смен<br><span style="font-size:10px;font-weight:normal;">(тек. неделя)</span></th>
+        <th style="width:110px;">% ошибок<br><span style="font-size:10px;font-weight:normal;">(пред. неделя)</span></th>
+        <th style="width:110px;">% ошибок<br><span style="font-size:10px;font-weight:normal;">(тек. неделя)</span></th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<footer>Данные: <span id="footerFileName">не загружены</span> · Дата формирования: <span id="footerDate"></span></footer>
+</div>
+
+<script>
+// __EMBEDDED_DATA_MARKER__
+const smartLabelsPlugin = {
+  id: 'smartLabelsPlugin',
+  afterDatasetsDraw(chart) {
+    const { ctx } = chart;
+    const allLabels = [];
+    chart.data.datasets.forEach((dataset, i) => {
+      const meta = chart.getDatasetMeta(i);
+      if (!meta.data || !meta.visible) return;
+      const data = dataset.data;
+      meta.data.forEach((element, index) => {
+        const value = data[index]?.y ?? data[index];
+        if (value === 0 || value === undefined || value === null) return;
+        const x = element.x;
+        const y = element.y - 10;
+        allLabels.push({ x, y, value, color: dataset.borderColor || '#1e3c72', offsetY: 0 });
+      });
+    });
+    const xGroups = {};
+    allLabels.forEach((label) => {
+      const xKey = Math.round(label.x / 3) * 3;
+      if (!xGroups[xKey]) xGroups[xKey] = [];
+      xGroups[xKey].push({ label });
+    });
+    Object.values(xGroups).forEach(group => {
+      if (group.length <= 1) return;
+      group.sort((a, b) => a.label.y - b.label.y);
+      const MIN_DISTANCE = 16;
+      let changed = true, iterations = 0;
+      while (changed && iterations < 10) {
+        changed = false; iterations++;
+        for (let i = 0; i < group.length - 1; i++) {
+          const curr = group[i].label, next = group[i + 1].label;
+          const distance = next.y - curr.y;
+          if (distance < MIN_DISTANCE) {
+            const overlap = MIN_DISTANCE - distance;
+            curr.offsetY -= overlap / 2;
+            next.offsetY += overlap / 2;
+            changed = true;
+          }
+        }
+      }
+    });
+    allLabels.forEach(label => {
+      const finalY = label.y + label.offsetY;
+      ctx.save();
+      ctx.font = 'bold 11px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = label.color;
+      ctx.strokeStyle = 'white';
+      ctx.lineWidth = 3;
+      ctx.lineJoin = 'round';
+      const formatted = label.value.toLocaleString('ru-RU');
+      ctx.strokeText(formatted, label.x, finalY);
+      ctx.fillText(formatted, label.x, finalY);
+      ctx.restore();
+    });
+  }
+};
+if (typeof Chart !== 'undefined') Chart.register(smartLabelsPlugin);
+
+const dataSources = {};
+let activeSourceId = null;
+let charts = {};
+let leaderCompanyName = null;
+let leaderEmployeeName = null;
+let leaderEmployeeCompany = null;
+const CURRENT_DATE = new Date();
+const STORAGE_KEY = 'dashboard_zmrk_data_v2';
+const MONTH_ORDER = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+
+function normalizeCompany(name) {
+  if (!name) return '';
+  let s = String(name).trim();
+  s = s.replace(/"([^"]*)"/g, '$1');
+  s = s.replace(/\s+/g, ' ').trim();
+  return s;
+}
+
+function normalizeViolationType(raw) {
+  if (!raw) return '';
+  const s = String(raw).trim().toLowerCase();
+  if (s === 'збдф' || s === 'збдф.') return 'ЗБДФ';
+  if (s === 'змрк' || s === 'змрк.') return 'змрк';
+  return s;
+}
+
+function log(msg, type) {
+  type = type || 'info';
+  const logDiv = document.getElementById('debugLog');
+  if (!logDiv) return;
+  const time = new Date().toLocaleTimeString();
+  const entry = document.createElement('div');
+  entry.className = type;
+  entry.textContent = '[' + time + '] ' + msg;
+  logDiv.appendChild(entry);
+  logDiv.scrollTop = logDiv.scrollHeight;
+  console.log('[' + type + '] ' + msg);
+}
+
+function toggleDebug() { document.getElementById('debugLog').classList.toggle('show'); }
+
+function showStatus(message, type) {
+  const statusDiv = document.getElementById('statusMessage');
+  if (!statusDiv) return;
+  statusDiv.className = 'status ' + (type || 'info');
+  statusDiv.textContent = message;
+  setTimeout(function() { if (statusDiv) { statusDiv.textContent = ''; statusDiv.className = 'status'; } }, 5000);
+}
+
+window.handleFileSelect = function(event) {
+  const files = event.target.files;
+  if (!files || files.length === 0) return;
+  document.getElementById('debugLog').classList.add('show');
+  document.getElementById('debugLog').innerHTML = '';
+  let processed = 0;
+  const totalFiles = files.length;
+  Array.from(files).forEach(function(file) {
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      try {
+        const data = new Uint8Array(e.target.result);
+        const workbook = XLSX.read(data, {type: 'array', cellDates: false});
+        log('📑 Обработка файла: ' + file.name + ' (' + workbook.SheetNames.length + ' листов)', 'ok');
+        const violations = [];
+        let detailSheet = null, volumeSheet = null, loginDatesSheet = null, rowsSheet = null;
+        for (let ni = 0; ni < workbook.SheetNames.length; ni++) {
+          const name = workbook.SheetNames[ni];
+          const lower = name.toLowerCase();
+          if (lower.includes('выжимка') && !lower.includes('топ') && !lower.includes('логин')) detailSheet = workbook.Sheets[name];
+          if (lower.includes('объем') || lower.includes('объём') || lower.includes('собранн')) volumeSheet = workbook.Sheets[name];
+          if (lower.includes('дата') && lower.includes('логин')) loginDatesSheet = workbook.Sheets[name];
+          if (lower.includes('собрано строк') || lower.includes('собрано')) rowsSheet = workbook.Sheets[name];
+        }
+        if (!detailSheet) {
+          for (let ni = 0; ni < workbook.SheetNames.length; ni++) {
+            const name = workbook.SheetNames[ni];
+            const sheet = workbook.Sheets[name];
+            const jsonData = XLSX.utils.sheet_to_json(sheet, {header: 1, raw: false, defval: ''});
+            for (let i = 0; i < Math.min(5, jsonData.length); i++) {
+              const row = jsonData[i];
+              if (!row) continue;
+              const rowStr = row.map(function(c) { return String(c || '').toLowerCase(); }).join('|');
+              if (rowStr.includes('логин') && rowStr.includes('наруш')) { detailSheet = sheet; break; }
+            }
+            if (detailSheet) break;
+          }
+        }
+        if (detailSheet) parseDetailSheet(detailSheet, violations);
+        let volumeData = volumeSheet ? parseVolumeSheet(volumeSheet) : null;
+        let loginDatesData = {};
+        if (loginDatesSheet) {
+          loginDatesData = parseLoginDates(loginDatesSheet);
+          log('✅ Таблица дат логинов: ' + Object.keys(loginDatesData).length + ' записей', 'ok');
+        }
+        let rowsData = {};
+        let rowsMeta = { hasZones: false };
+        if (rowsSheet) {
+          rowsData = parseRowsSheet(rowsSheet, rowsMeta);
+          log('✅ Таблица собранных строк: ' + Object.keys(rowsData).length + ' логинов', 'ok');
+        }
+        if (!rowsMeta.hasZones) {
+          for (let ni = 0; ni < workbook.SheetNames.length; ni++) {
+            const m = { hasZones: false };
+            const parsed = parseRowsSheet(workbook.Sheets[workbook.SheetNames[ni]], m);
+            if (m.hasZones && Object.keys(parsed).length > 0) {
+              rowsData = parsed;
+              log('✅ Зоны (Мезонин/Полы) найдены в листе: ' + workbook.SheetNames[ni], 'ok');
+              break;
+            }
+          }
+        }
+        const sourceId = 'file_' + Date.now() + '_' + processed;
+        dataSources[sourceId] = { 
+          id: sourceId, name: '📁 ' + file.name, fileName: file.name, 
+          violations: violations, volumeData: volumeData, 
+          loginDates: loginDatesData, rowsData: rowsData,
+          color: getRandomColor() 
+        };
+        processed++;
+        if (processed === totalFiles) {
+          activeSourceId = Object.keys(dataSources)[Object.keys(dataSources).length - 1];
+          leaderCompanyName = null; leaderEmployeeName = null; leaderEmployeeCompany = null;
+          renderSourceTabs();
+          updateFilters();
+          updateViolationStats();
+          applyFilters();
+          saveToBrowser();
+          showStatus('✅ Загружено файлов: ' + totalFiles, 'success');
+          log('✅ Все файлы загружены', 'ok');
+        }
+      } catch (error) {
+        log('❌ ОШИБКА: ' + error.message, 'err');
+        showStatus('❌ Ошибка: ' + error.message, 'error');
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  });
+  event.target.value = '';
+};
+
+function parseDetailSheet(sheet, violations) {
+  const data = XLSX.utils.sheet_to_json(sheet, {header: 1, raw: false, defval: ''});
+  if (!data || data.length === 0) return;
+  let headerIdx = -1;
+  const headers = {};
+  for (let i = 0; i < data.length; i++) {
+    const row = data[i];
+    if (!row) continue;
+    for (let j = 0; j < row.length; j++) {
+      const cell = String(row[j] || '').toLowerCase().trim();
+      if (cell.includes('логин') && cell.includes('наруш')) headers.login = j;
+      else if (cell === 'компания') headers.company = j;
+      else if (cell === 'неделя') headers.period = j;
+      else if (cell.includes('дата выявлен')) headers.dateDetect = j;
+      else if (cell.includes('дата фактич')) headers.dateFact = j;
+      else if (cell.includes('кратко об')) headers.violationType = j;
+    }
+    if (headers.login !== undefined && headers.company !== undefined) { headerIdx = i; break; }
+  }
+  if (headerIdx === -1) return;
+  for (let i = headerIdx + 1; i < data.length; i++) {
+    const row = data[i];
+    if (!row) continue;
+    const firstCell = String(row[0] || '').toLowerCase().trim();
+    if (firstCell.includes('логин') || firstCell.includes('количество') || firstCell.includes('общий итог') || firstCell.includes('смена')) continue;
+    const login = String(row[headers.login] || '').trim();
+    if (!login || login === '(пусто)' || login.toLowerCase().includes('итог') || login.toLowerCase().includes('смена')) continue;
+    const companyRaw = String(row[headers.company] || '').trim();
+    if (!companyRaw) continue;
+    const company = normalizeCompany(companyRaw);
+    let month = null, week = null, date = null;
+    if (headers.period !== undefined && row[headers.period]) {
+      const p = String(row[headers.period]).trim().toLowerCase();
+      if (p === 'июль') month = 'Июль';
+      else if (p === 'август') month = 'Август';
+      else if (p === 'сентябрь') month = 'Сентябрь';
+      else if (p === 'октябрь') month = 'Октябрь';
+      else if (p === 'ноябрь') month = 'Ноябрь';
+      else if (p === 'декабрь') month = 'Декабрь';
+      else if (p === 'июнь') month = 'Июнь';
+      else if (p.includes('неделя')) {
+        const m = p.match(/(\d+)/);
+        if (m) {
+          week = parseInt(m[1]);
+          if (week >= 27 && week <= 30) month = 'Июль';
+          else if (week >= 31 && week <= 35) month = 'Август';
+          else if (week >= 36 && week <= 39) month = 'Сентябрь';
+          else if (week >= 40 && week <= 44) month = 'Октябрь';
+          else if (week >= 45 && week <= 48) month = 'Ноябрь';
+          else if (week >= 49) month = 'Декабрь';
+          else if (week >= 23 && week <= 26) month = 'Июнь';
+        }
+      }
+    }
+    if (headers.dateFact !== undefined && row[headers.dateFact]) date = parseDate(row[headers.dateFact]);
+    if (!date && headers.dateDetect !== undefined && row[headers.dateDetect]) date = parseDate(row[headers.dateDetect]);
+    if (!month && date && !isNaN(date)) month = MONTH_ORDER[date.getMonth()];
+    if (!week && date && !isNaN(date)) week = getISOWeek(date);
+    if (!month) continue;
+    let violationType = '';
+    if (headers.violationType !== undefined && row[headers.violationType]) {
+      violationType = normalizeViolationType(row[headers.violationType]);
+    }
+    violations.push({ login: login, company: company, companyRaw: companyRaw, date: date, month: month, week: week, amount: 1, violationType: violationType });
+  }
+}
+
+function parseRowsSheet(sheet, meta) {
+  if (!sheet) return {};
+  const data = XLSX.utils.sheet_to_json(sheet, {header: 1, raw: false, defval: ''});
+  if (!data || data.length === 0) return {};
+  let headerIdx = -1;
+  const headers = { week: 0, login: 1, rows: 2, mezonin: undefined, poly: undefined };
+  for (let i = 0; i < Math.min(20, data.length); i++) {
+    const row = data[i];
+    if (!row) continue;
+    const rowStr = row.map(function(c) { return String(c || '').toLowerCase(); }).join('|');
+    if (rowStr.includes('неделя') && rowStr.includes('логин') && rowStr.includes('собрано')) {
+      headerIdx = i;
+      row.forEach(function(cell, idx) {
+        const s = String(cell || '').toLowerCase().trim();
+        if (s === 'неделя') headers.week = idx;
+        else if (s === 'логин') headers.login = idx;
+        else if (s.includes('собрано') && s.includes('строк')) headers.rows = idx;
+        else if (s === 'мезонин') headers.mezonin = idx;
+        else if (s === 'полы') headers.poly = idx;
+      });
+      break;
+    }
+  }
+  if (headerIdx === -1) return {};
+  if (meta) {
+    meta.hasZones = (headers.mezonin !== undefined && headers.poly !== undefined);
+  }
+  const rowsData = {};
+  for (let i = headerIdx + 1; i < data.length; i++) {
+    const row = data[i];
+    if (!row || row.length === 0) continue;
+    const weekRaw = String(row[headers.week] || '').trim();
+    const login = String(row[headers.login] || '').trim();
+    const rowsRaw = String(row[headers.rows] || '').trim();
+    if (!login || login.toLowerCase() === 'логин') continue;
+    const weekMatch = weekRaw.match(/(\d+)/);
+    if (!weekMatch) continue;
+    const week = parseInt(weekMatch[1]);
+    const rowsCount = parseInt(rowsRaw.replace(/\s+/g, '').replace(/,/g, '.')) || 0;
+    let mezoninCount = 0, polyCount = 0;
+    if (headers.mezonin !== undefined) mezoninCount = parseInt(String(row[headers.mezonin] || '').replace(/\s+/g, '').replace(/,/g, '.')) || 0;
+    if (headers.poly !== undefined) polyCount = parseInt(String(row[headers.poly] || '').replace(/\s+/g, '').replace(/,/g, '.')) || 0;
+    const key = login + '|' + week;
+    if (!rowsData[key]) {
+      rowsData[key] = { login: login, week: week, totalRows: 0, shifts: 0, mezonin: 0, poly: 0 };
+    }
+    rowsData[key].totalRows += rowsCount;
+    rowsData[key].shifts++;
+    rowsData[key].mezonin += mezoninCount;
+    rowsData[key].poly += polyCount;
+  }
+  const result = {};
+  Object.values(rowsData).forEach(function(item) {
+    if (!result[item.login]) result[item.login] = {};
+    result[item.login][item.week] = { totalRows: item.totalRows, shifts: item.shifts, mezonin: item.mezonin, poly: item.poly };
+  });
+  return result;
+}
+
+function parseDate(val) {
+  if (!val) return null;
+  if (val instanceof Date && !isNaN(val)) return val;
+  if (typeof val === 'number' && val > 40000 && val < 60000) {
+    const d = new Date(new Date(1899, 11, 30).getTime() + val * 86400000);
+    if (!isNaN(d)) return d;
+  }
+  const s = String(val).trim();
+  if (!s) return null;
+  let m;
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (m) { let y = parseInt(m[3]); if (y < 100) y += 2000; const d = new Date(y, parseInt(m[1])-1, parseInt(m[2])); if (!isNaN(d) && d.getFullYear() >= 2000 && d.getFullYear() <= 2100) return d; }
+  m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4,5})$/);
+  if (m) { let y = parseInt(m[3].substring(0,4)); const d = new Date(y, parseInt(m[2])-1, parseInt(m[1])); if (!isNaN(d)) return d; }
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) { const d = new Date(parseInt(m[1]), parseInt(m[2])-1, parseInt(m[3])); if (!isNaN(d)) return d; }
+  const d = new Date(s);
+  if (!isNaN(d) && d.getFullYear() >= 2000 && d.getFullYear() <= 2100) return d;
+  return null;
+}
+
+function getISOWeek(date) {
+  if (!date || isNaN(date)) return null;
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+}
+
+function getRandomColor() {
+  const colors = ['#e74c3c','#3498db','#2ecc71','#f39c12','#9b59b6','#1abc9c','#e67e22','#34495e'];
+  return colors[Math.floor(Math.random() * colors.length)];
+}
+
+function parseLoginDates(sheet) {
+  const data = XLSX.utils.sheet_to_json(sheet, {header: 1, raw: false, defval: ''});
+  if (!data || data.length === 0) return {};
+  let headerIdx = -1;
+  const headers = { login: 0, date: 1, shifts: 2 };
+  for (let i = 0; i < Math.min(20, data.length); i++) {
+    const row = data[i];
+    if (!row) continue;
+    let hasLogin = false, hasDate = false;
+    row.forEach(function(cell, idx) {
+      const s = String(cell || '').trim().toLowerCase();
+      if (s === 'логин') { hasLogin = true; headers.login = idx; }
+      if (s === 'дата создания логина' || s.includes('дата создания')) { hasDate = true; headers.date = idx; }
+      if (s === 'отработано смен' || s.includes('отработано')) { headers.shifts = idx; }
+    });
+    if (hasLogin && hasDate) { headerIdx = i; break; }
+  }
+  if (headerIdx === -1) return {};
+  const loginDates = {};
+  for (let i = headerIdx + 1; i < data.length; i++) {
+    const row = data[i];
+    if (!row || row.length === 0) continue;
+    const login = String(row[headers.login] || '').trim();
+    if (!login || login.toLowerCase() === 'логин' || login.toLowerCase().includes('итог')) continue;
+    const dateStr = row[headers.date];
+    const date = parseDate(dateStr);
+    const shifts = parseInt(row[headers.shifts]) || 0;
+    loginDates[login] = { date: date, shifts: shifts };
+  }
+  return loginDates;
+}
+
+function parseVolumeSheet(sheet) {
+  const data = XLSX.utils.sheet_to_json(sheet, {header: 1, raw: false, defval: ''});
+  if (!data || data.length === 0) return null;
+  let headerIdx = -1;
+  const headers = { date: 0, rows: 1, items: 2 };
+  for (let i = 0; i < Math.min(10, data.length); i++) {
+    const row = data[i];
+    if (!row) continue;
+    const rowStr = row.map(function(c) { return String(c || '').toLowerCase(); }).join('|');
+    if (rowStr.includes('дата') && rowStr.includes('строк') && rowStr.includes('штук')) {
+      headerIdx = i;
+      row.forEach(function(cell, idx) {
+        const s = String(cell || '').toLowerCase().trim();
+        if (s === 'дата' || s.includes('дата')) headers.date = idx;
+        else if (s.includes('строк')) headers.rows = idx;
+        else if (s.includes('штук')) headers.items = idx;
+      });
+      break;
+    }
+  }
+  if (headerIdx === -1) return null;
+  const monthAgg = {};
+  for (let i = headerIdx + 1; i < data.length; i++) {
+    const row = data[i];
+    if (!row || !row[headers.date]) continue;
+    const date = parseDate(row[headers.date]);
+    if (!date || isNaN(date)) continue;
+    const month = MONTH_ORDER[date.getMonth()];
+    if (!month) continue;
+    const rowsVal = String(row[headers.rows] || '').replace(/\s+/g, '').replace(/,/g, '.');
+    const itemsVal = String(row[headers.items] || '').replace(/\s+/g, '').replace(/,/g, '.');
+    const rowsNum = parseFloat(rowsVal) || 0;
+    const itemsNum = parseFloat(itemsVal) || 0;
+    if (!monthAgg[month]) monthAgg[month] = { rows: 0, items: 0 };
+    monthAgg[month].rows += rowsNum;
+    monthAgg[month].items += itemsNum;
+  }
+  return monthAgg;
+}
+
+function saveToBrowser() {
+  try {
+    if (Object.keys(dataSources).length === 0) { 
+      try { localStorage.removeItem(STORAGE_KEY); } catch(e) {}
+      updateStorageStatus(); return; 
+    }
+    const saveData = { sources: {}, activeSourceId: activeSourceId, savedAt: new Date().toISOString() };
+    Object.keys(dataSources).forEach(function(key) {
+      const source = dataSources[key];
+      saveData.sources[key] = {
+        id: source.id, name: source.name, fileName: source.fileName,
+        violations: source.violations.map(function(v) {
+          return { login: v.login, company: v.company, companyRaw: v.companyRaw, date: v.date ? v.date.toISOString() : null, month: v.month, week: v.week, amount: v.amount, violationType: v.violationType || '' };
+        }),
+        volumeData: source.volumeData,
+        loginDates: Object.keys(source.loginDates || {}).reduce(function(acc, login) {
+          const info = source.loginDates[login];
+          acc[login] = { date: info.date ? info.date.toISOString() : null, shifts: info.shifts };
+          return acc;
+        }, {}),
+        rowsData: source.rowsData || {}
+      };
+    });
+    const jsonString = JSON.stringify(saveData);
+    const sizeMB = (jsonString.length / (1024 * 1024)).toFixed(2);
+    if (jsonString.length > 4 * 1024 * 1024) {
+      log('⚠️ Данные слишком большие для localStorage (' + sizeMB + ' МБ).', 'warn');
+      showStatus('⚠️ Данные слишком большие для сохранения в браузере (' + sizeMB + ' МБ). Используйте "Выгрузить HTML".', 'info');
+      return;
+    }
+    localStorage.setItem(STORAGE_KEY, jsonString);
+    updateStorageStatus();
+    log('💾 Сохранено: ' + sizeMB + ' МБ', 'ok');
+  } catch (error) {
+    log('⚠️ Ошибка сохранения: ' + error.message, 'warn');
+  }
+}
+
+function loadFromBrowser() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (!saved) return false;
+    const saveData = JSON.parse(saved);
+    Object.keys(dataSources).forEach(function(key) { delete dataSources[key]; });
+    Object.keys(saveData.sources).forEach(function(key) {
+      const savedSource = saveData.sources[key];
+      dataSources[key] = {
+        id: savedSource.id, name: savedSource.name, fileName: savedSource.fileName,
+        violations: savedSource.violations.map(function(v) { return Object.assign({}, v, { date: v.date ? new Date(v.date) : null }); }),
+        volumeData: savedSource.volumeData,
+        loginDates: Object.keys(savedSource.loginDates || {}).reduce(function(acc, login) {
+          const info = savedSource.loginDates[login];
+          acc[login] = { date: info.date ? new Date(info.date) : null, shifts: info.shifts };
+          return acc;
+        }, {}),
+        rowsData: savedSource.rowsData || {}
+      };
+    });
+    activeSourceId = saveData.activeSourceId;
+    renderSourceTabs();
+    updateFilters();
+    updateViolationStats();
+    applyFilters();
+    showStatus('💾 Данные восстановлены из браузера', 'success');
+    return true;
+  } catch (error) { 
+    log('❌ Ошибка загрузки: ' + error.message, 'err'); 
+    return false; 
+  }
+}
+
+function loadEmbeddedData(embeddedData) {
+  try {
+    log('📥 Начало загрузки встроенных данных...', 'ok');
+    Object.keys(dataSources).forEach(function(key) { delete dataSources[key]; });
+    Object.keys(embeddedData.sources).forEach(function(key) {
+      const savedSource = embeddedData.sources[key];
+      dataSources[key] = {
+        id: savedSource.id, name: savedSource.name, fileName: savedSource.fileName,
+        violations: savedSource.violations.map(function(v) {
+          return Object.assign({}, v, { date: v.date ? new Date(v.date) : null });
+        }),
+        volumeData: savedSource.volumeData,
+        loginDates: Object.keys(savedSource.loginDates || {}).reduce(function(acc, login) {
+          const info = savedSource.loginDates[login];
+          acc[login] = { date: info.date ? new Date(info.date) : null, shifts: info.shifts };
+          return acc;
+        }, {}),
+        rowsData: savedSource.rowsData || {},
+        color: getRandomColor()
+      };
+    });
+    activeSourceId = embeddedData.activeSourceId;
+    renderSourceTabs();
+    updateFilters();
+    updateViolationStats();
+    if (embeddedData.filters) {
+      safeSetVal('filterMonth', embeddedData.filters.month);
+      safeSetVal('filterWeek', embeddedData.filters.week);
+      safeSetVal('filterDateFrom', embeddedData.filters.dateFrom);
+      safeSetVal('filterDateTo', embeddedData.filters.dateTo);
+      safeSetVal('filterCompany', embeddedData.filters.company);
+      safeSetVal('filterLogin', embeddedData.filters.login);
+      safeSetVal('filterViolationType', embeddedData.filters.violationType);
+    }
+    if (embeddedData.periods) {
+      safeSetVal('empTrendPeriod', embeddedData.periods.empTrend);
+      safeSetVal('companyTrendPeriod', embeddedData.periods.companyTrend);
+    }
+    if (embeddedData.sorts) {
+      safeSetVal('trendSort', embeddedData.sorts.trend);
+      safeSetVal('trendLimit', embeddedData.sorts.trendLimit);
+      safeSetVal('compTrendSort', embeddedData.sorts.compTrend);
+      safeSetVal('compTrendLimit', embeddedData.sorts.compTrendLimit);
+    }
+    applyFilters();
+    showStatus('✅ Встроенные данные загружены из экспорта. Фильтры работают.', 'success');
+  } catch (error) {
+    log('❌ Ошибка загрузки встроенных данных: ' + error.message, 'err');
+    showStatus('❌ Ошибка загрузки данных: ' + error.message, 'error');
+  }
+}
+
+function safeSetVal(id, value) {
+  const el = document.getElementById(id);
+  if (el && value !== undefined && value !== null) {
+    el.value = value;
+  }
+}
+
+function updateViolationStats() {
+  const source = dataSources[activeSourceId];
+  const statsEl = document.getElementById('violationStats');
+  if (!source || !statsEl) {
+    if (statsEl) statsEl.textContent = 'Нет данных';
+    return;
+  }
+  const violations = source.violations;
+  let zbdfCount = 0, zmrkCount = 0, otherCount = 0;
+  violations.forEach(function(v) {
+    const t = (v.violationType || '').toLowerCase().trim();
+    if (t === 'збдф') zbdfCount++;
+    else if (t === 'змрк') zmrkCount++;
+    else otherCount++;
+  });
+  statsEl.innerHTML = '<span class="stat-zbdf">ЗБДФ: ' + zbdfCount + '</span> | <span class="stat-zmrk">ЗМРК: ' + zmrkCount + '</span> | <span class="stat-other">Другие: ' + otherCount + '</span>';
+}
+
+function updateStorageStatus() {
+  const statusDiv = document.getElementById('storageStatus');
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    try {
+      const data = JSON.parse(saved);
+      const totalViolations = Object.values(data.sources).reduce(function(sum, s) { return sum + s.violations.length; }, 0);
+      const sizeMB = (saved.length / (1024 * 1024)).toFixed(2);
+      statusDiv.style.display = 'block';
+      statusDiv.innerHTML = '💾 <b>Данные сохранены:</b> ' + totalViolations + ' нарушений · ' + sizeMB + ' МБ';
+    } catch (error) { statusDiv.style.display = 'none'; }
+  } else { statusDiv.style.display = 'none'; }
+}
+
+function safeVal(id, fallback) {
+  const el = document.getElementById(id);
+  return el ? el.value : (fallback !== undefined ? fallback : '');
+}
+
+function exportToHTML() {
+  if (Object.keys(dataSources).length === 0) { showStatus('⚠️ Нет данных для экспорта', 'info'); return; }
+  const fileName = prompt('Введите имя файла:', 'dashboard_' + new Date().toISOString().split('T')[0]);
+  if (!fileName) return;
+  try {
+    const exportData = {
+      sources: {}, activeSourceId: activeSourceId,
+      filters: { 
+        month: safeVal('filterMonth', 'all'), week: safeVal('filterWeek', 'all'), 
+        dateFrom: safeVal('filterDateFrom', ''), dateTo: safeVal('filterDateTo', ''), 
+        company: safeVal('filterCompany', 'all'), login: safeVal('filterLogin', ''),
+        violationType: safeVal('filterViolationType', 'all')
+      },
+      periods: { empTrend: safeVal('empTrendPeriod', 'weeks'), companyTrend: safeVal('companyTrendPeriod', 'months') },
+      sorts: { trend: safeVal('trendSort', 'critical'), trendLimit: safeVal('trendLimit', '20'), compTrend: safeVal('compTrendSort', 'worse'), compTrendLimit: safeVal('compTrendLimit', '20') }
+    };
+    Object.keys(dataSources).forEach(function(key) {
+      const source = dataSources[key];
+      exportData.sources[key] = {
+        id: source.id, name: source.name, fileName: source.fileName,
+        violations: source.violations.map(function(v) {
+          return { login: v.login, company: v.company, companyRaw: v.companyRaw, date: v.date ? v.date.toISOString() : null, month: v.month, week: v.week, amount: v.amount, violationType: v.violationType || '' };
+        }),
+        volumeData: source.volumeData,
+        loginDates: Object.keys(source.loginDates || {}).reduce(function(acc, login) { 
+          const info = source.loginDates[login]; 
+          acc[login] = { date: info.date ? info.date.toISOString() : null, shifts: info.shifts }; 
+          return acc; 
+        }, {}),
+        rowsData: source.rowsData || {}
+      };
+    });
+    const htmlContent = document.documentElement.outerHTML;
+    const initDataScript = '<script>var EMBEDDED_DATA = ' + JSON.stringify(exportData) + ';<\/script>';
+    const finalHTML = htmlContent.replace('// __EMBEDDED_DATA_MARKER__', initDataScript);
+    const blob = new Blob([finalHTML], {type: 'text/html;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName.endsWith('.html') ? fileName : fileName + '.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showStatus('✅ Дашборд экспортирован: ' + fileName + '.html', 'success');
+  } catch (error) { 
+    log('❌ Ошибка экспорта: ' + error.message, 'err'); 
+    showStatus('❌ Ошибка экспорта: ' + error.message, 'error');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  document.getElementById('footerDate').textContent = new Date().toLocaleDateString('ru-RU');
+  renderSourceTabs();
+  if (typeof EMBEDDED_DATA !== 'undefined' && EMBEDDED_DATA) {
+    loadEmbeddedData(EMBEDDED_DATA);
+  } else {
+    loadFromBrowser();
+  }
+  const uploadBtn = document.getElementById('uploadBtn');
+  const fileInput = document.getElementById('fileInput');
+  if (uploadBtn && fileInput) uploadBtn.addEventListener('click', function() { fileInput.click(); });
+  document.getElementById('companyTrendPeriod').addEventListener('change', function() { if (activeSourceId && dataSources[activeSourceId]) applyFilters(); });
+  document.getElementById('empTrendPeriod').addEventListener('change', function() { if (activeSourceId && dataSources[activeSourceId]) applyFilters(); });
+  document.getElementById('trendSort').addEventListener('change', function() { if (activeSourceId) applyFilters(); });
+  document.getElementById('trendLimit').addEventListener('change', function() { if (activeSourceId) applyFilters(); });
+  document.getElementById('compTrendSort').addEventListener('change', function() { if (activeSourceId) applyFilters(); });
+  document.getElementById('compTrendLimit').addEventListener('change', function() { if (activeSourceId) applyFilters(); });
+  document.getElementById('filterViolationType').addEventListener('change', function() { 
+    if (activeSourceId && dataSources[activeSourceId]) applyFilters(); 
+  });
+});
+
+function filterByLeaderCompany() {
+  if (!leaderCompanyName) return;
+  document.getElementById('filterCompany').value = leaderCompanyName;
+  document.getElementById('filterMonth').value = 'all';
+  document.getElementById('filterWeek').value = 'all';
+  document.getElementById('filterLogin').value = '';
+  applyFilters();
+  showStatus('🎯 Фильтр по компании: ' + leaderCompanyName, 'success');
+}
+
+function filterByLeaderEmployee() {
+  if (!leaderEmployeeCompany) return;
+  document.getElementById('filterCompany').value = leaderEmployeeCompany;
+  document.getElementById('filterMonth').value = 'all';
+  document.getElementById('filterWeek').value = 'all';
+  document.getElementById('filterLogin').value = '';
+  applyFilters();
+  showStatus('🎯 Фильтр по компании сотрудника: ' + leaderEmployeeCompany, 'success');
+}
+
+function renderSourceTabs() {
+  const tabsContainer = document.getElementById('sourceTabs');
+  const existingTabs = tabsContainer.querySelectorAll('.tab');
+  existingTabs.forEach(function(tab) { tab.remove(); });
+  Object.values(dataSources).forEach(function(source) {
+    const tab = document.createElement('div');
+    tab.className = 'tab' + (source.id === activeSourceId ? ' active' : '');
+    tab.onclick = function() { switchSource(source.id); };
+    tab.innerHTML = '<span>' + source.name + '</span><span class="count">' + source.violations.length + '</span> <button class="btn-danger" onclick="event.stopPropagation(); removeSource(\'' + source.id + '\')">✕</button>';
+    tabsContainer.appendChild(tab);
+  });
+  const activeSource = dataSources[activeSourceId];
+  if (activeSource) {
+    document.getElementById('activeSourceInfo').textContent = 'Активный: ' + activeSource.fileName + ' (' + activeSource.violations.length + ' нар.)';
+    document.getElementById('footerFileName').textContent = activeSource.fileName;
+  } else {
+    document.getElementById('activeSourceInfo').textContent = 'Активный: не выбран';
+  }
+}
+
+function switchSource(sourceId) {
+  if (!dataSources[sourceId]) return;
+  activeSourceId = sourceId;
+  renderSourceTabs();
+  updateFilters();
+  updateViolationStats();
+  applyFilters();
+}
+
+function removeSource(sourceId) {
+  if (!confirm('Удалить этот источник?')) return;
+  delete dataSources[sourceId];
+  if (activeSourceId === sourceId) {
+    const keys = Object.keys(dataSources);
+    activeSourceId = keys.length > 0 ? keys[keys.length - 1] : null;
+  }
+  renderSourceTabs();
+  if (activeSourceId) { updateFilters(); updateViolationStats(); applyFilters(); }
+  else { clearDashboard(); }
+  saveToBrowser();
+}
+
+function clearDashboard() {
+  document.getElementById('kpiTotal').textContent = '0';
+  document.getElementById('kpiMonth').textContent = '-';
+  document.getElementById('kpiWeek').textContent = '-';
+  document.getElementById('kpiCompany').textContent = '-';
+  document.getElementById('kpiEmployee').textContent = '-';
+  document.getElementById('kpiTrend').textContent = '-';
+  Object.values(charts).forEach(function(c) { if (c && c.destroy) c.destroy(); });
+  charts = {};
+}
+
+function updateFilters() {
+  const source = dataSources[activeSourceId];
+  if (!source) return;
+  const violations = source.violations;
+  const months = [...new Set(violations.map(function(v) { return v.month; }).filter(function(m) { return m; }))];
+  months.sort(function(a,b) { return MONTH_ORDER.indexOf(a) - MONTH_ORDER.indexOf(b); });
+  const monthSelect = document.getElementById('filterMonth');
+  monthSelect.innerHTML = '<option value="all">Все месяцы</option>';
+  months.forEach(function(m) { monthSelect.innerHTML += '<option value="' + m + '">' + m + '</option>'; });
+  const weeks = [...new Set(violations.map(function(v) { return v.week; }).filter(function(w) { return w != null; }))].sort(function(a,b) { return a-b; });
+  const weekSelect = document.getElementById('filterWeek');
+  weekSelect.innerHTML = '<option value="all">Все недели</option>';
+  weeks.forEach(function(w) { weekSelect.innerHTML += '<option value="' + w + '">Неделя ' + w + '</option>'; });
+  const companies = [...new Set(violations.map(function(v) { return normalizeCompany(v.company); }))].sort();
+  const companySelect = document.getElementById('filterCompany');
+  companySelect.innerHTML = '<option value="all">Все компании</option>';
+  companies.forEach(function(c) { companySelect.innerHTML += '<option value="' + c + '">' + c + '</option>'; });
+  const logins = [...new Set(violations.map(function(v) { return v.login; }))].sort();
+  const loginList = document.getElementById('loginList');
+  loginList.innerHTML = '';
+  logins.forEach(function(l) { loginList.innerHTML += '<option value="' + l + '">'; });
+}
+
+function calcTrendFromViolations(violations, groupBy, periodType) {
+  const grouped = {};
+  if (periodType === 'weeks') {
+    const allWeeks = [...new Set(violations.map(function(v) { return v.week; }).filter(function(w) { return w != null; }))].sort(function(a,b) { return a-b; });
+    if (allWeeks.length < 2) return [];
+    const lastWeek = allWeeks[allWeeks.length - 1];
+    const prevWeek = allWeeks[allWeeks.length - 2];
+    violations.forEach(function(v) {
+      const key = groupBy === 'login' ? v.login : normalizeCompany(v.company);
+      if (!grouped[key]) grouped[key] = { login: v.login, company: normalizeCompany(v.company), prevCount: 0, lastCount: 0, period1: prevWeek, period2: lastWeek, periodType: 'week' };
+      if (v.week === prevWeek) grouped[key].prevCount++;
+      if (v.week === lastWeek) grouped[key].lastCount++;
+    });
+  } else {
+    const allMonths = [...new Set(violations.map(function(v) { return v.month; }).filter(function(m) { return m; }))];
+    allMonths.sort(function(a,b) { return MONTH_ORDER.indexOf(a) - MONTH_ORDER.indexOf(b); });
+    if (allMonths.length < 2) return [];
+    const last3Months = allMonths.slice(-3);
+    const period1Months = last3Months.slice(0, 2);
+    const period2Month = last3Months[2];
+    violations.forEach(function(v) {
+      const key = groupBy === 'login' ? v.login : normalizeCompany(v.company);
+      if (!grouped[key]) grouped[key] = { login: v.login, company: normalizeCompany(v.company), prevCount: 0, lastCount: 0, period1: period1Months.join(', '), period2: period2Month, periodType: 'month' };
+      if (period1Months.indexOf(v.month) !== -1) grouped[key].prevCount++;
+      if (v.month === period2Month) grouped[key].lastCount++;
+    });
+  }
+  return Object.values(grouped).map(function(g) {
+    let change = 0;
+    if (g.prevCount > 0) change = ((g.lastCount - g.prevCount) / g.prevCount) * 100;
+    else if (g.lastCount > 0) change = 100;
+    return Object.assign({}, g, { total: g.prevCount + g.lastCount, change: change });
+  });
+}
+
+function calcCompanyTrend(violations, periodType) {
+  if (periodType === 'weeks') {
+    const allWeeks = [...new Set(violations.map(function(v) { return v.week; }).filter(function(w) { return w != null; }))].sort(function(a,b) { return a-b; });
+    if (allWeeks.length < 2) return { weeks: [], companies: [] };
+    const week1 = allWeeks[allWeeks.length - 2];
+    const week2 = allWeeks[allWeeks.length - 1];
+    const grouped = {};
+    violations.forEach(function(v) {
+      const key = normalizeCompany(v.company);
+      if (!grouped[key]) grouped[key] = { company: key, w1: 0, w2: 0 };
+      if (v.week === week1) grouped[key].w1++;
+      if (v.week === week2) grouped[key].w2++;
+    });
+    const result = [];
+    Object.keys(grouped).forEach(function(key) {
+      const g = grouped[key];
+      const total = g.w1 + g.w2;
+      if (total === 0) return;
+      let change = 0;
+      if (g.w1 > 0) change = ((g.w2 - g.w1) / g.w1) * 100;
+      else if (g.w2 > 0) change = 100;
+      result.push({ company: g.company, period1: week1, period2: week2, count1: g.w1, count2: g.w2, total: total, change: change, periodType: 'week' });
+    });
+    return { weeks: [week1, week2], companies: result };
+  } else {
+    const allMonths = [...new Set(violations.map(function(v) { return v.month; }).filter(function(m) { return m; }))];
+    allMonths.sort(function(a,b) { return MONTH_ORDER.indexOf(a) - MONTH_ORDER.indexOf(b); });
+    if (allMonths.length < 2) return { months: [], companies: [] };
+    const month1 = allMonths[allMonths.length - 2];
+    const month2 = allMonths[allMonths.length - 1];
+    const grouped = {};
+    violations.forEach(function(v) {
+      const key = normalizeCompany(v.company);
+      if (!grouped[key]) grouped[key] = { company: key, m1: 0, m2: 0 };
+      if (v.month === month1) grouped[key].m1++;
+      if (v.month === month2) grouped[key].m2++;
+    });
+    const result = [];
+    Object.keys(grouped).forEach(function(key) {
+      const g = grouped[key];
+      const total = g.m1 + g.m2;
+      if (total === 0) return;
+      let change = 0;
+      if (g.m1 > 0) change = ((g.m2 - g.m1) / g.m1) * 100;
+      else if (g.m2 > 0) change = 100;
+      result.push({ company: g.company, month1: month1, month2: month2, count1: g.m1, count2: g.m2, total: total, change: change, periodType: 'month' });
+    });
+    return { months: [month1, month2], companies: result };
+  }
+}
+
+function applyFilters() {
+  const source = dataSources[activeSourceId];
+  if (!source) { log('⚠️ applyFilters: нет активного источника', 'warn'); return; }
+  const monthFilter = document.getElementById('filterMonth').value;
+  const weekFilter = document.getElementById('filterWeek').value;
+  const dateFrom = document.getElementById('filterDateFrom').value;
+  const dateTo = document.getElementById('filterDateTo').value;
+  const companyFilter = document.getElementById('filterCompany').value;
+  const loginFilter = document.getElementById('filterLogin').value.trim().toLowerCase();
+  const violationTypeFilter = document.getElementById('filterViolationType').value;
+  
+  const typeFiltered = source.violations.filter(function(v) {
+    if (violationTypeFilter !== 'all') {
+      const vType = (v.violationType || '').toLowerCase().trim();
+      if (vType !== violationTypeFilter.toLowerCase()) return false;
+    }
+    return true;
+  });
+  
+  const baseFiltered = typeFiltered.filter(function(v) {
+    const vCompanyNorm = normalizeCompany(v.company);
+    if (companyFilter !== 'all' && vCompanyNorm !== companyFilter) return false;
+    if (loginFilter && !v.login.toLowerCase().includes(loginFilter)) return false;
+    if (dateFrom && v.date) {
+      const fromDate = new Date(dateFrom); fromDate.setHours(0,0,0,0);
+      const vDate = new Date(v.date); vDate.setHours(0,0,0,0);
+      if (vDate < fromDate) return false;
+    }
+    if (dateTo && v.date) {
+      const toDate = new Date(dateTo); toDate.setHours(23,59,59,999);
+      const vDate = new Date(v.date); vDate.setHours(23,59,59,999);
+      if (vDate > toDate) return false;
+    }
+    return true;
+  });
+  const filtered = baseFiltered.filter(function(v) {
+    if (monthFilter !== 'all' && v.month !== monthFilter) return false;
+    if (weekFilter !== 'all' && v.week !== parseInt(weekFilter)) return false;
+    return true;
+  });
+  const activeFilters = [];
+  if (monthFilter !== 'all') activeFilters.push('Месяц: ' + monthFilter);
+  if (weekFilter !== 'all') activeFilters.push('Неделя ' + weekFilter);
+  if (companyFilter !== 'all') activeFilters.push('Компания: ' + companyFilter);
+  if (loginFilter) activeFilters.push('Логин: ' + loginFilter);
+  if (violationTypeFilter !== 'all') activeFilters.push('Тип: ' + violationTypeFilter);
+  const filtersDiv = document.getElementById('activeFilters');
+  if (activeFilters.length > 0) {
+    filtersDiv.style.display = 'block';
+    filtersDiv.innerHTML = '🎯 <b>Фильтры:</b> ' + activeFilters.join(' | ') + ' · Найдено: ' + filtered.length;
+  } else { filtersDiv.style.display = 'none'; }
+  const companyAgg = {}, employeeAgg = {};
+  filtered.forEach(function(v) {
+    const vCompanyNorm = normalizeCompany(v.company);
+    companyAgg[vCompanyNorm] = (companyAgg[vCompanyNorm] || 0) + 1;
+    const empKey = v.login + '|' + vCompanyNorm;
+    if (!employeeAgg[empKey]) employeeAgg[empKey] = {login: v.login, company: vCompanyNorm, count: 0};
+    employeeAgg[empKey].count++;
+  });
+  const monthAggAll = {}, weekAggAll = {};
+  baseFiltered.forEach(function(v) {
+    if (v.month) monthAggAll[v.month] = (monthAggAll[v.month] || 0) + 1;
+    if (v.week) weekAggAll[v.week] = (weekAggAll[v.week] || 0) + 1;
+  });
+  const companies = Object.entries(companyAgg).map(function(e) { return {name: e[0], total: e[1]}; }).sort(function(a,b) { return b.total - a.total; });
+  const employees = Object.values(employeeAgg).sort(function(a,b) { return b.count - a.count; });
+  updateKPI(filtered, baseFiltered, companies, employees, monthAggAll, weekAggAll, monthFilter, weekFilter, source);
+  updateMonthChartFull(source);
+  updateWeekChartFull(source);
+  updateEmployeeDetailChart(source, loginFilter);
+  updateEmployeeZoneChart(source, loginFilter);
+  updateCompanyTrendTable(source, companyFilter, loginFilter, violationTypeFilter);
+  updateTrendTable(source, companyFilter, loginFilter, violationTypeFilter);
+}
+
+function resetFilters() {
+  document.getElementById('filterMonth').value = 'all';
+  document.getElementById('filterWeek').value = 'all';
+  document.getElementById('filterCompany').value = 'all';
+  document.getElementById('filterLogin').value = '';
+  document.getElementById('filterViolationType').value = 'all';
+  applyFilters();
+}
+
+function updateKPI(filtered, baseFiltered, companies, employees, monthAggAll, weekAggAll, monthFilter, weekFilter, source) {
+  document.getElementById('kpiTotal').textContent = filtered.length.toLocaleString('ru-RU');
+  let periodText = 'из ' + baseFiltered.length + ' всего';
+  if (monthFilter !== 'all') periodText = monthFilter + ' · из ' + baseFiltered.length;
+  else if (weekFilter !== 'all') periodText = 'Неделя ' + weekFilter + ' · из ' + baseFiltered.length;
+  document.getElementById('kpiTotalSub').textContent = periodText;
+  const monthEntries = Object.entries(monthAggAll);
+  if (monthEntries.length > 0) {
+    const maxMonth = monthEntries.reduce(function(a,b) { return a[1] > b[1] ? a : b; });
+    document.getElementById('kpiMonth').textContent = maxMonth[1].toLocaleString('ru-RU');
+    document.getElementById('kpiMonthSub').textContent = maxMonth[0];
+  } else {
+    document.getElementById('kpiMonth').textContent = '-';
+    document.getElementById('kpiMonthSub').textContent = 'нет данных';
+  }
+  const weekEntries = Object.entries(weekAggAll);
+  if (weekEntries.length > 0) {
+    const maxWeek = weekEntries.reduce(function(a,b) { return a[1] > b[1] ? a : b; });
+    document.getElementById('kpiWeek').textContent = maxWeek[1].toLocaleString('ru-RU');
+    document.getElementById('kpiWeekSub').textContent = 'Неделя ' + maxWeek[0];
+  } else {
+    document.getElementById('kpiWeek').textContent = '-';
+    document.getElementById('kpiWeekSub').textContent = 'нет данных';
+  }
+  if (companies.length > 0) {
+    document.getElementById('kpiCompany').textContent = companies[0].name;
+    document.getElementById('kpiCompanySub').textContent = companies[0].total + ' нарушений';
+    leaderCompanyName = companies[0].name;
+    document.getElementById('kpiCompanyCard').style.display = 'block';
+  } else {
+    document.getElementById('kpiCompany').textContent = '-';
+    document.getElementById('kpiCompanySub').textContent = 'нет данных';
+    leaderCompanyName = null;
+  }
+  if (employees.length > 0) {
+    document.getElementById('kpiEmployee').textContent = employees[0].login;
+    document.getElementById('kpiEmployeeSub').textContent = employees[0].company + ' · ' + employees[0].count + ' нарушений';
+    leaderEmployeeName = employees[0].login;
+    leaderEmployeeCompany = employees[0].company;
+    document.getElementById('kpiEmployeeCard').style.display = 'block';
+  } else {
+    document.getElementById('kpiEmployee').textContent = '-';
+    document.getElementById('kpiEmployeeSub').textContent = 'нет данных';
+    leaderEmployeeName = null;
+    leaderEmployeeCompany = null;
+  }
+  const violations = source.violations;
+  const weeks = [...new Set(violations.map(function(v) { return v.week; }).filter(function(w) { return w != null; }))].sort(function(a,b) { return a-b; });
+  if (weeks.length >= 2) {
+    const lastWeek = weeks[weeks.length - 1];
+    const prevWeek = weeks[weeks.length - 2];
+    const lastCount = violations.filter(function(v) { return v.week === lastWeek; }).length;
+    const prevCount = violations.filter(function(v) { return v.week === prevWeek; }).length;
+    let change = 0;
+    if (prevCount > 0) change = ((lastCount - prevCount) / prevCount * 100).toFixed(0);
+    else if (lastCount > 0) change = 100;
+    const trendEl = document.getElementById('kpiTrend');
+    if (change < -70) {
+      trendEl.innerHTML = '<span class="trend-better">📉 ' + change + '%</span>';
+      document.getElementById('kpiTrendSub').textContent = 'неделя ' + lastWeek + ' vs ' + prevWeek + ' — сильное улучшение';
+    } else if (change < -20) {
+      trendEl.innerHTML = '<span class="trend-medium">📊 ' + change + '%</span>';
+      document.getElementById('kpiTrendSub').textContent = 'неделя ' + lastWeek + ' vs ' + prevWeek + ' — среднее улучшение';
+    } else {
+      trendEl.innerHTML = '<span class="trend-worse">📈 +' + change + '%</span>';
+      document.getElementById('kpiTrendSub').textContent = 'неделя ' + lastWeek + ' vs ' + prevWeek + ' — незначительное улучшение';
+    }
+  } else {
+    document.getElementById('kpiTrend').textContent = '-';
+    document.getElementById('kpiTrendSub').textContent = 'недостаточно данных';
+  }
+}
+
+function updateMonthChartFull(source) {
+  if (typeof Chart === 'undefined') return;
+  Chart.defaults.font.family = "'Segoe UI', sans-serif";
+  const monthAgg = {};
+  source.violations.forEach(function(v) { if (v.month) monthAgg[v.month] = (monthAgg[v.month] || 0) + 1; });
+  const monthData = MONTH_ORDER.map(function(m) { return monthAgg[m] || 0; });
+  let lastNonZero = 0;
+  monthData.forEach(function(v, i) { if (v > 0) lastNonZero = i; });
+  const displayMonths = MONTH_ORDER.slice(0, lastNonZero + 1);
+  const displayMonthData = monthData.slice(0, lastNonZero + 1);
+  const last6Months = displayMonths.slice(-6);
+  const last6Data = displayMonthData.slice(-6);
+  const maxMonthValue = Math.max.apply(null, last6Data.concat([10]));
+  const volumeData = source.volumeData || {};
+  const volumeRowsData = last6Months.map(function(m) { return volumeData[m] ? volumeData[m].rows : null; });
+  const volumeItemsData = last6Months.map(function(m) { return volumeData[m] ? volumeData[m].items : null; });
+  const hasVolumeData = volumeRowsData.some(function(v) { return v !== null; });
+  if (charts.monthChart) { charts.monthChart.destroy(); charts.monthChart = null; }
+  const datasets = [{ label: 'Нарушения', data: last6Data, backgroundColor: '#3498db', borderRadius: 8, yAxisID: 'y', order: 3 }];
+  if (hasVolumeData) {
+    datasets.push({ label: 'Собранные строки', data: volumeRowsData, borderColor: '#27ae60', backgroundColor: 'rgba(39,174,96,0.1)', borderWidth: 3, pointRadius: 5, pointBackgroundColor: '#27ae60', pointBorderColor: '#fff', pointBorderWidth: 2, tension: 0.3, fill: false, yAxisID: 'y1', order: 2 });
+    datasets.push({ label: 'Собранные штуки', data: volumeItemsData, borderColor: '#9b59b6', backgroundColor: 'rgba(155,89,182,0.1)', borderWidth: 3, pointRadius: 5, pointBackgroundColor: '#9b59b6', pointBorderColor: '#fff', pointBorderWidth: 2, tension: 0.3, fill: false, yAxisID: 'y1', order: 1 });
+  }
+  const scales = { y: { type: 'linear', position: 'left', beginAtZero: true, grid: { color: '#eee' }, title: { display: true, text: 'Нарушения', color: '#3498db', font: { size: 12, weight: 'bold' } }, suggestedMax: maxMonthValue * 1.3 } };
+  if (hasVolumeData) {
+    scales.y1 = { type: 'linear', position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, title: { display: true, text: 'Объём собранного', color: '#27ae60', font: { size: 12, weight: 'bold' } }, ticks: { callback: function(value) { if (value >= 1000000) return (value / 1000000).toFixed(1) + 'М'; if (value >= 1000) return (value / 1000).toFixed(0) + 'К'; return value; } } };
+  }
+  charts.monthChart = new Chart(document.getElementById('monthChart'), {
+    type: 'bar',
+    data: { labels: last6Months, datasets: datasets },
+    options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'top', labels: { usePointStyle: true, padding: 15, font: { size: 12 } } }, smartLabelsPlugin: { enabled: true }, tooltip: { backgroundColor: 'rgba(30, 60, 114, 0.95)', titleFont: { size: 13, weight: 'bold' }, bodyFont: { size: 12 }, padding: 12, cornerRadius: 8, callbacks: { label: function(context) { let label = context.dataset.label + ': '; if (context.parsed.y !== null) label += context.parsed.y.toLocaleString('ru-RU'); return label; } } } }, scales: scales }
+  });
+}
+
+function updateWeekChartFull(source) {
+  if (typeof Chart === 'undefined') return;
+  if (charts.weekChart) charts.weekChart.destroy();
+  const weekAgg = {};
+  source.violations.forEach(function(v) { if (v.week) weekAgg[v.week] = (weekAgg[v.week] || 0) + 1; });
+  const weekEntries = Object.entries(weekAgg).map(function(e) { return {week: parseInt(e[0]), total: e[1]}; }).sort(function(a,b) { return a.week - b.week; });
+  if (weekEntries.length === 0) return;
+  const last8Weeks = weekEntries.slice(-8);
+  const maxWeekValue = Math.max.apply(null, last8Weeks.map(function(w) { return w.total; }));
+  charts.weekChart = new Chart(document.getElementById('weekChart'), {
+    type: 'line',
+    data: { labels: last8Weeks.map(function(w) { return 'Нед. ' + w.week; }), datasets: [{ label: 'Нарушения', data: last8Weeks.map(function(w) { return w.total; }), borderColor: '#e74c3c', backgroundColor: 'rgba(231,76,60,0.15)', fill: true, tension: 0.4, pointRadius: 6, pointBackgroundColor: '#3498db', pointBorderColor: '#fff', pointBorderWidth: 2 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, smartLabelsPlugin: { enabled: true } }, scales: { y: { beginAtZero: true, grid: { color: '#eee' }, suggestedMax: maxWeekValue * 1.3 } } }
+  });
+}
+
+function findEmployeeRows(source, loginFilter) {
+  const employeeViolations = source.violations.filter(function(v) {
+    return v.login.toLowerCase().includes(loginFilter);
+  });
+  if (employeeViolations.length === 0) return null;
+  const exactLogin = employeeViolations[0].login;
+  const rowsData = source.rowsData || {};
+  let employeeRowsData = rowsData[exactLogin] || {};
+  if (Object.keys(employeeRowsData).length === 0) {
+    const loginLower = exactLogin.toLowerCase();
+    Object.keys(rowsData).forEach(function(key) {
+      if (key.toLowerCase() === loginLower) employeeRowsData = rowsData[key];
+    });
+  }
+  return { exactLogin: exactLogin, rows: employeeRowsData, violations: employeeViolations };
+}
+
+function getDisciplinaryViolations(loginFilter) {
+  for (let key in dataSources) {
+    const source = dataSources[key];
+    if (source.fileName && source.fileName.toLowerCase().includes('дисциплинарн')) {
+      const violations = source.violations.filter(function(v) {
+        return v.login.toLowerCase().includes(loginFilter);
+      });
+      if (violations.length > 0) {
+        const allWeeks = [...new Set(violations.map(function(v) { return v.week; }).filter(function(w) { return w != null; }))].sort(function(a,b) { return a-b; });
+        const last2Weeks = allWeeks.length >= 2 ? [allWeeks[allWeeks.length - 2], allWeeks[allWeeks.length - 1]] : allWeeks;
+        const last2WeeksCount = violations.filter(function(v) {
+          return v.week && last2Weeks.indexOf(v.week) !== -1;
+        }).length;
+        return { total: violations.length, last2Weeks: last2WeeksCount, source: source.fileName };
+      }
+    }
+  }
+  return null;
+}
+
+function updateEmployeeDetailChart(source, loginFilter) {
+  if (typeof Chart === 'undefined') return;
+  const subtitleEl = document.getElementById('employeeDetailSubtitle');
+  const alertEl = document.getElementById('disciplinaryAlertDetail');
+  if (!loginFilter) {
+    if (charts.employeeDetailChart) { charts.employeeDetailChart.destroy(); charts.employeeDetailChart = null; }
+    if (subtitleEl) subtitleEl.textContent = 'Выберите сотрудника в фильтре "Логин" для просмотра детализации';
+    if (alertEl) alertEl.style.display = 'none';
+    return;
+  }
+  const emp = findEmployeeRows(source, loginFilter);
+  if (!emp) {
+    if (charts.employeeDetailChart) { charts.employeeDetailChart.destroy(); charts.employeeDetailChart = null; }
+    if (subtitleEl) subtitleEl.textContent = 'Нет данных для сотрудника: ' + loginFilter;
+    if (alertEl) alertEl.style.display = 'none';
+    return;
+  }
+  const disciplinary = getDisciplinaryViolations(loginFilter);
+  if (alertEl) {
+    if (disciplinary) {
+      alertEl.style.display = 'block';
+      alertEl.innerHTML = '<div class="disciplinary-alert"><span class="alert-icon">⚠️</span><div><span>Дисциплинарные нарушения: <b>' + disciplinary.total + '</b></span><span class="alert-details">Всего: ' + disciplinary.total + ' · За последние 2 недели: ' + disciplinary.last2Weeks + '</span></div></div>';
+    } else {
+      alertEl.style.display = 'none';
+    }
+  }
+  const weekAgg = {};
+  emp.violations.forEach(function(v) { if (v.week) weekAgg[v.week] = (weekAgg[v.week] || 0) + 1; });
+  const weekSet = new Set();
+  Object.keys(weekAgg).forEach(function(w) { weekSet.add(parseInt(w)); });
+  Object.keys(emp.rows).forEach(function(w) { weekSet.add(parseInt(w)); });
+  const allWeeks = Array.from(weekSet).sort(function(a,b) { return a - b; });
+  const last8Weeks = allWeeks.slice(-8);
+  if (last8Weeks.length === 0) {
+    if (subtitleEl) subtitleEl.textContent = 'Нет данных по неделям для: ' + emp.exactLogin;
+    return;
+  }
+  const weekLabels = last8Weeks.map(function(w) { return 'Нед. ' + w; });
+  const violationsData = last8Weeks.map(function(w) { return weekAgg[w] || 0; });
+  const rowsPerDayData = last8Weeks.map(function(w) {
+    const wd = emp.rows[w];
+    if (!wd) return 0;
+    return wd.shifts > 0 ? Math.round(wd.totalRows / wd.shifts) : 0;
+  });
+  const shiftsData = last8Weeks.map(function(w) { return (emp.rows[w] && emp.rows[w].shifts) || 0; });
+  const totalShifts = shiftsData.reduce(function(s, v) { return s + v; }, 0);
+  if (subtitleEl) subtitleEl.textContent = 'Сотрудник: ' + emp.exactLogin + ' · Нарушений: ' + emp.violations.length + ' · Смен: ' + totalShifts + ' · Недель: ' + last8Weeks.length;
+  if (charts.employeeDetailChart) charts.employeeDetailChart.destroy();
+  charts.employeeDetailChart = new Chart(document.getElementById('employeeDetailChart'), {
+    type: 'bar',
+    data: { labels: weekLabels, datasets: [
+      { label: 'Нарушения', data: violationsData, backgroundColor: 'rgba(155, 89, 182, 0.6)', borderColor: '#9b59b6', borderWidth: 2, borderRadius: 6, yAxisID: 'y' },
+      { label: 'Строк/день', data: rowsPerDayData, type: 'line', borderColor: '#27ae60', backgroundColor: 'rgba(39, 174, 96, 0.1)', borderWidth: 3, pointRadius: 5, pointBackgroundColor: '#27ae60', pointBorderColor: '#fff', pointBorderWidth: 2, tension: 0.3, fill: false, yAxisID: 'y1' },
+      { label: 'Смены', data: shiftsData, type: 'line', borderColor: '#e67e22', backgroundColor: 'rgba(230, 126, 34, 0.1)', borderWidth: 3, pointRadius: 5, pointBackgroundColor: '#e67e22', pointBorderColor: '#fff', pointBorderWidth: 2, tension: 0.3, fill: false, yAxisID: 'y1' }
+    ]},
+    options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'top', labels: { usePointStyle: true, padding: 12, font: { size: 11 } } }, smartLabelsPlugin: { enabled: true },
+        tooltip: { backgroundColor: 'rgba(30, 60, 114, 0.95)', titleFont: { size: 13, weight: 'bold' }, bodyFont: { size: 12 }, padding: 12, cornerRadius: 8,
+          callbacks: { label: function(context) {
+            let label = context.dataset.label + ': ';
+            if (context.parsed.y !== null) {
+              if (context.dataset.label === 'Нарушения') label += context.parsed.y + ' нар.';
+              else if (context.dataset.label === 'Строк/день') label += context.parsed.y.toLocaleString('ru-RU') + ' строк/день';
+              else if (context.dataset.label === 'Смены') label += context.parsed.y + ' смен';
+            }
+            return label;
+          } } } },
+      scales: { 
+        y: { type: 'linear', position: 'left', beginAtZero: true, grid: { color: '#eee' }, title: { display: true, text: 'Количество нарушений', color: '#9b59b6', font: { size: 12, weight: 'bold' } } },
+        y1: { type: 'linear', position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, title: { display: true, text: 'Строк/день и Смены', color: '#27ae60', font: { size: 12, weight: 'bold' } } }
+      } }
+  });
+}
+
+function updateEmployeeZoneChart(source, loginFilter) {
+  if (typeof Chart === 'undefined') return;
+  const subtitleEl = document.getElementById('employeeZoneSubtitle');
+  if (!loginFilter) {
+    if (charts.employeeZoneChart) { charts.employeeZoneChart.destroy(); charts.employeeZoneChart = null; }
+    if (subtitleEl) subtitleEl.textContent = 'Выберите сотрудника в фильтре "Логин" для просмотра участков';
+    return;
+  }
+  const emp = findEmployeeRows(source, loginFilter);
+  if (!emp) {
+    if (charts.employeeZoneChart) { charts.employeeZoneChart.destroy(); charts.employeeZoneChart = null; }
+    if (subtitleEl) subtitleEl.textContent = 'Нет данных для сотрудника: ' + loginFilter;
+    return;
+  }
+  const weekSet = new Set();
+  Object.keys(emp.rows).forEach(function(w) { weekSet.add(parseInt(w)); });
+  const allWeeks = Array.from(weekSet).sort(function(a,b) { return a - b; });
+  const last8Weeks = allWeeks.slice(-8);
+  if (last8Weeks.length === 0) {
+    if (charts.employeeZoneChart) { charts.employeeZoneChart.destroy(); charts.employeeZoneChart = null; }
+    if (subtitleEl) subtitleEl.textContent = 'Нет данных по зонам для: ' + emp.exactLogin;
+    return;
+  }
+  const weekLabels = last8Weeks.map(function(w) { return 'Нед. ' + w; });
+  const mezoninData = [];
+  const polyData = [];
+  last8Weeks.forEach(function(w) {
+    const weekData = emp.rows[w];
+    if (weekData) {
+      const shifts = weekData.shifts || 0;
+      const mezonin = weekData.mezonin || 0;
+      const poly = weekData.poly || 0;
+      mezoninData.push(shifts > 0 ? Math.round(mezonin / shifts) : 0);
+      polyData.push(shifts > 0 ? Math.round(poly / shifts) : 0);
+    } else {
+      mezoninData.push(0);
+      polyData.push(0);
+    }
+  });
+  const sumMezonin = mezoninData.reduce(function(s, v) { return s + v; }, 0);
+  const sumPoly = polyData.reduce(function(s, v) { return s + v; }, 0);
+  if (sumMezonin === 0 && sumPoly === 0) {
+    if (charts.employeeZoneChart) { charts.employeeZoneChart.destroy(); charts.employeeZoneChart = null; }
+    if (subtitleEl) subtitleEl.textContent = '⚠️ Нет данных по зонам Мезонин/Полы для: ' + emp.exactLogin;
+    return;
+  }
+  if (subtitleEl) {
+    subtitleEl.textContent = 'Сотрудник: ' + emp.exactLogin + ' · Мезонин: ' + sumMezonin.toLocaleString('ru-RU') + ' строк/день · Полы: ' + sumPoly.toLocaleString('ru-RU') + ' строк/день (сумма за ' + last8Weeks.length + ' нед.)';
+  }
+  if (charts.employeeZoneChart) charts.employeeZoneChart.destroy();
+  charts.employeeZoneChart = new Chart(document.getElementById('employeeZoneChart'), {
+    type: 'bar',
+    data: { labels: weekLabels, datasets: [
+      { label: 'Мезонин (строк/день)', data: mezoninData, backgroundColor: 'rgba(52, 152, 219, 0.7)', borderColor: '#3498db', borderWidth: 2, borderRadius: 6 },
+      { label: 'Полы (строк/день)', data: polyData, backgroundColor: 'rgba(39, 174, 96, 0.7)', borderColor: '#27ae60', borderWidth: 2, borderRadius: 6 }
+    ]},
+    options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'top', labels: { usePointStyle: true, padding: 12, font: { size: 11 } } }, smartLabelsPlugin: { enabled: true },
+        tooltip: { backgroundColor: 'rgba(30, 60, 114, 0.95)', titleFont: { size: 13, weight: 'bold' }, bodyFont: { size: 12 }, padding: 12, cornerRadius: 8,
+          callbacks: { label: function(context) { return context.dataset.label + ': ' + context.parsed.y.toLocaleString('ru-RU') + ' строк/день'; } } } },
+      scales: {
+        y: { beginAtZero: true, grid: { color: '#eee' }, title: { display: true, text: 'Среднее строк/день', color: '#1e3c72', font: { size: 12, weight: 'bold' } } },
+        x: { title: { display: true, text: 'Неделя', color: '#666', font: { size: 11 } } }
+      } }
+  });
+}
+
+function isTrainee(loginInfo, prevCount, lastCount, sourceHasLoginDates) {
+  if (!sourceHasLoginDates) return false;
+  if (loginInfo === null) return false;
+  if (loginInfo === undefined) {
+    if (prevCount === 0 && lastCount === 0) return false;
+    return true;
+  }
+  if (!loginInfo.date) {
+    if (prevCount === 0 && lastCount === 0) return false;
+    return true;
+  }
+  const daysDiff = calculateDaysDiff(loginInfo.date, CURRENT_DATE);
+  return daysDiff === null || daysDiff < 6;
+}
+
+function getTrendInfo(change, prevCount, lastCount, loginInfo, sourceHasLoginDates) {
+  if (loginInfo !== null && lastCount > 20) {
+    return { class: 'critical', icon: '🚨', text: 'Требуется обучение/отстранение' };
+  }
+  if (loginInfo !== null && isTrainee(loginInfo, prevCount, lastCount, sourceHasLoginDates)) {
+    return { class: 'trainee', icon: '⚠️', text: 'Внимание ученик' };
+  }
+  if (prevCount === 0 && lastCount === 0) return { class: 'better', icon: '✅', text: 'Хорошо' };
+  if (prevCount === 0 && lastCount >= 1 && lastCount <= 7) {
+    return { class: 'new', icon: '🆕', text: 'Зафиксированы новые нарушения' };
+  }
+  if (lastCount >= prevCount && prevCount > 0) return { class: 'unchanged', icon: '➡️', text: 'Без изменений/или хуже' };
+  if (change <= -70) return { class: 'better', icon: '📉', text: 'Улучшил' };
+  else if (change <= -20) return { class: 'medium', icon: '📊', text: 'Среднее улучшение' };
+  else return { class: 'worse', icon: '📈', text: 'Незначительное улучшение' };
+}
+
+function getTrendHTML(change, prevCount, lastCount, loginInfo, sourceHasLoginDates) {
+  const info = getTrendInfo(change, prevCount, lastCount, loginInfo, sourceHasLoginDates);
+  const changeAbs = Math.abs(change).toFixed(0);
+  const changeDisplay = change > 0 ? '+' + changeAbs + '%' : change < 0 ? changeAbs + '%' : '0%';
+  return '<div class="trend-indicator ' + info.class + '"><span class="arrow">' + info.icon + '</span> ' + info.text + ' ' + changeDisplay + '</div>';
+}
+
+function calculateDaysDiff(dateFrom, dateTo) {
+  if (!dateFrom || !dateTo) return null;
+  const from = new Date(dateFrom); from.setHours(0, 0, 0, 0);
+  const to = new Date(dateTo); to.setHours(0, 0, 0, 0);
+  return Math.floor((to - from) / (1000 * 60 * 60 * 24));
+}
+
+function formatDateDDMMYYYY(date) {
+  if (!date || isNaN(date)) return '-';
+  return String(date.getDate()).padStart(2, '0') + '.' + String(date.getMonth() + 1).padStart(2, '0') + '.' + date.getFullYear();
+}
+
+function getRowsClass(rowsCount) {
+  if (rowsCount === 0) return 'zero';
+  if (rowsCount >= 1000) return 'high';
+  if (rowsCount >= 500) return 'medium';
+  return 'low';
+}
+
+function getErrorPercentClass(percent) {
+  if (percent === 0) return 'zero';
+  if (percent < 0.1) return 'low';
+  if (percent < 0.5) return 'medium';
+  if (percent < 1) return 'high';
+  return 'critical';
+}
+
+function getAvgViolationsClass(avg) {
+  if (avg === 0) return 'zero';
+  if (avg <= 3) return '';
+  if (avg <= 10) return 'medium';
+  if (avg <= 20) return 'high';
+  return 'critical';
+}
+
+function formatNumber(num) {
+  return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
+function updateTrendTable(source, companyFilter, loginFilter, violationTypeFilter) {
+  const violations = source.violations;
+  const loginDates = source.loginDates || {};
+  const rowsData = source.rowsData || {};
+  const sourceHasLoginDates = Object.keys(loginDates).length > 0;
+  const periodType = document.getElementById('empTrendPeriod').value;
+  
+  let filteredViolations = violations;
+  if (violationTypeFilter && violationTypeFilter !== 'all') {
+    const normalizedFilter = violationTypeFilter.toLowerCase().trim();
+    filteredViolations = violations.filter(function(v) {
+      const vType = (v.violationType || '').toLowerCase().trim();
+      return vType === normalizedFilter;
+    });
+  }
+  
+  const trendData = calcTrendFromViolations(filteredViolations, 'login', periodType);
+  const header1 = document.getElementById('empTrendHeader1');
+  const header2 = document.getElementById('empTrendHeader2');
+  if (periodType === 'weeks') {
+    header1.textContent = 'Предыдущая неделя';
+    header2.textContent = 'Последняя неделя';
+  } else {
+    header1.textContent = 'Первые 2 месяца';
+    header2.textContent = 'Последний месяц';
+  }
+  let filtered = trendData.filter(function(t) {
+    if (companyFilter !== 'all' && t.company !== companyFilter) return false;
+    if (loginFilter && !t.login.toLowerCase().includes(loginFilter)) return false;
+    return t.total > 0 || (t.prevCount === 0 && t.lastCount === 0);
+  });
+  
+  filtered.forEach(function(t) {
+    let prevWeekRows = 0, lastWeekRows = 0, prevWeekShifts = 0, lastWeekShifts = 0;
+    if (periodType === 'weeks' && rowsData[t.login]) {
+      if (rowsData[t.login][t.period1]) {
+        prevWeekRows = rowsData[t.login][t.period1].totalRows || 0;
+        prevWeekShifts = rowsData[t.login][t.period1].shifts || 0;
+      }
+      if (rowsData[t.login][t.period2]) {
+        lastWeekRows = rowsData[t.login][t.period2].totalRows || 0;
+        lastWeekShifts = rowsData[t.login][t.period2].shifts || 0;
+      }
+    }
+    t.prevWeekRows = prevWeekRows;
+    t.lastWeekRows = lastWeekRows;
+    t.prevWeekShifts = prevWeekShifts;
+    t.lastWeekShifts = lastWeekShifts;
+    t.avgViolations = (t.prevCount + t.lastCount) / 2;
+    t.avgPrevRowsPerDay = prevWeekShifts > 0 ? Math.round(prevWeekRows / prevWeekShifts) : 0;
+    t.avgLastRowsPerDay = lastWeekShifts > 0 ? Math.round(lastWeekRows / lastWeekShifts) : 0;
+    let prevWeekErrorPercent = 0, lastWeekErrorPercent = 0;
+    if (prevWeekRows > 0) prevWeekErrorPercent = (t.prevCount / prevWeekRows) * 100;
+    if (lastWeekRows > 0) lastWeekErrorPercent = (t.lastCount / lastWeekRows) * 100;
+    t.prevWeekErrorPercent = prevWeekErrorPercent;
+    t.lastWeekErrorPercent = lastWeekErrorPercent;
+  });
+  
+  const sortType = document.getElementById('trendSort').value;
+  
+  if (sortType === 'critical') {
+    filtered.sort(function(a,b) {
+      const aIsCritical = a.lastCount > 20 ? 1 : 0;
+      const bIsCritical = b.lastCount > 20 ? 1 : 0;
+      if (aIsCritical !== bIsCritical) return bIsCritical - aIsCritical;
+      return b.lastCount - a.lastCount;
+    });
+  } else if (sortType === 'worse') {
+    filtered.sort(function(a,b) { return b.change - a.change; });
+  } else if (sortType === 'better') {
+    filtered.sort(function(a,b) { return a.change - b.change; });
+  } else if (sortType === 'medium') {
+    filtered.sort(function(a,b) {
+      const aMed = (a.change >= -60 && a.change <= -20) ? 0 : 1;
+      const bMed = (b.change >= -60 && b.change <= -20) ? 0 : 1;
+      if (aMed !== bMed) return aMed - bMed;
+      return a.change - b.change;
+    });
+  } else if (sortType === 'lastWeek') {
+    filtered.sort(function(a,b) { return b.lastCount - a.lastCount; });
+  } else if (sortType === 'trainee') {
+    filtered.sort(function(a,b) {
+      const aIsTrainee = isTrainee(loginDates[a.login], a.prevCount, a.lastCount, sourceHasLoginDates) ? 1 : 0;
+      const bIsTrainee = isTrainee(loginDates[b.login], b.prevCount, b.lastCount, sourceHasLoginDates) ? 1 : 0;
+      if (aIsTrainee !== bIsTrainee) return bIsTrainee - aIsTrainee;
+      return b.total - a.total;
+    });
+  } else if (sortType === 'total') {
+    filtered.sort(function(a,b) { return b.total - a.total; });
+  } else if (sortType === 'avgViolations') {
+    filtered.sort(function(a,b) { return b.avgViolations - a.avgViolations; });
+  } else if (sortType === 'rowsLastDesc') {
+    filtered.sort(function(a,b) { return b.lastWeekRows - a.lastWeekRows; });
+  } else if (sortType === 'rowsLastAsc') {
+    filtered.sort(function(a,b) { return a.lastWeekRows - b.lastWeekRows; });
+  } else if (sortType === 'rowsPrevDesc') {
+    filtered.sort(function(a,b) { return b.prevWeekRows - a.prevWeekRows; });
+  } else if (sortType === 'rowsPrevAsc') {
+    filtered.sort(function(a,b) { return a.prevWeekRows - b.prevWeekRows; });
+  } else if (sortType === 'errorLastDesc') {
+    filtered.sort(function(a,b) { return b.lastWeekErrorPercent - a.lastWeekErrorPercent; });
+  } else if (sortType === 'errorLastAsc') {
+    filtered.sort(function(a,b) { return a.lastWeekErrorPercent - b.lastWeekErrorPercent; });
+  } else if (sortType === 'errorPrevDesc') {
+    filtered.sort(function(a,b) { return b.prevWeekErrorPercent - a.prevWeekErrorPercent; });
+  } else if (sortType === 'errorPrevAsc') {
+    filtered.sort(function(a,b) { return a.prevWeekErrorPercent - b.prevWeekErrorPercent; });
+  }
+  
+  const limit = document.getElementById('trendLimit').value;
+  if (limit !== 'all') filtered = filtered.slice(0, parseInt(limit));
+  const tbody = document.querySelector('#trendTable tbody');
+  tbody.innerHTML = '';
+  const maxTotal = filtered.length > 0 ? Math.max.apply(null, filtered.map(function(t) { return t.total; }).concat([1])) : 1;
+  
+  let statBetter = 0, statMedium = 0, statUnchanged = 0, statNew = 0, statTrainee = 0, statCritical = 0;
+  let week1Trainees = 0, week1Violations = 0, week2Trainees = 0, week2Violations = 0;
+  let week1Num = null, week2Num = null;
+  if (periodType === 'weeks' && filtered.length > 0) {
+    week1Num = filtered[0].period1;
+    week2Num = filtered[0].period2;
+  }
+  
+  filtered.forEach(function(t, i) {
+    const rankClass = i === 0 ? 'top1' : i === 1 ? 'top2' : i === 2 ? 'top3' : '';
+    const loginInfo = loginDates[t.login];
+    const info = getTrendInfo(t.change, t.prevCount, t.lastCount, loginInfo, sourceHasLoginDates);
+    const changeAbs = Math.abs(t.change).toFixed(0);
+    const changeDisplay = t.change > 0 ? '+' + changeAbs + '%' : t.change < 0 ? changeAbs + '%' : '0%';
+    
+    const avgViolationsFormatted = t.avgViolations.toFixed(1);
+    const avgViolationsClass = getAvgViolationsClass(t.avgViolations);
+    
+    const prevRowsClass = getRowsClass(t.avgPrevRowsPerDay);
+    const lastRowsClass = getRowsClass(t.avgLastRowsPerDay);
+    const prevRowsFormatted = formatNumber(t.avgPrevRowsPerDay);
+    const lastRowsFormatted = formatNumber(t.avgLastRowsPerDay);
+    
+    let rowsDiff = t.avgLastRowsPerDay - t.avgPrevRowsPerDay;
+    let rowsDiffPercent = 0;
+    if (t.avgPrevRowsPerDay > 0) rowsDiffPercent = ((rowsDiff / t.avgPrevRowsPerDay) * 100).toFixed(0);
+    else if (t.avgLastRowsPerDay > 0) rowsDiffPercent = 100;
+    let rowsDiffClass = 'neutral', rowsDiffText = '0';
+    if (rowsDiff > 0) { rowsDiffClass = 'positive'; rowsDiffText = '+' + formatNumber(rowsDiff) + ' (+' + rowsDiffPercent + '%)'; }
+    else if (rowsDiff < 0) { rowsDiffClass = 'negative'; rowsDiffText = formatNumber(rowsDiff) + ' (' + rowsDiffPercent + '%)'; }
+    
+    let shiftsDiff = t.lastWeekShifts - t.prevWeekShifts;
+    let shiftsDiffClass = 'neutral', shiftsDiffText = '0';
+    if (shiftsDiff > 0) { shiftsDiffClass = 'positive'; shiftsDiffText = '+' + shiftsDiff; }
+    else if (shiftsDiff < 0) { shiftsDiffClass = 'negative'; shiftsDiffText = shiftsDiff; }
+    
+    const prevErrorPercentFormatted = t.prevWeekErrorPercent.toFixed(3) + '%';
+    const lastErrorPercentFormatted = t.lastWeekErrorPercent.toFixed(3) + '%';
+    const prevErrorClass = getErrorPercentClass(t.prevWeekErrorPercent);
+    const lastErrorClass = getErrorPercentClass(t.lastWeekErrorPercent);
+    let errorPercentDiff = t.lastWeekErrorPercent - t.prevWeekErrorPercent;
+    let errorPercentDiffClass = 'neutral', errorPercentDiffText = '0%';
+    if (errorPercentDiff > 0) { errorPercentDiffClass = 'negative'; errorPercentDiffText = '+' + errorPercentDiff.toFixed(3) + '%'; }
+    else if (errorPercentDiff < 0) { errorPercentDiffClass = 'positive'; errorPercentDiffText = errorPercentDiff.toFixed(3) + '%'; }
+    
+    if (info.class === 'critical') statCritical++;
+    else if (info.class === 'better') statBetter++;
+    else if (info.class === 'medium') statMedium++;
+    else if (info.class === 'unchanged') statUnchanged++;
+    else if (info.class === 'new') statNew++;
+    else if (info.class === 'trainee') statTrainee++;
+    
+    if (periodType === 'weeks' && isTrainee(loginInfo, t.prevCount, t.lastCount, sourceHasLoginDates)) {
+      if (t.prevCount > 0) { week1Trainees++; week1Violations += t.prevCount; }
+      if (t.lastCount > 0 && t.prevCount === 0) { week2Trainees++; week2Violations += t.lastCount; }
+    }
+    
+    let dateCellHTML = '<span style="color:#666;">нет данных</span>';
+    if (loginInfo && loginInfo.date) {
+      const daysDiff = calculateDaysDiff(loginInfo.date, CURRENT_DATE);
+      const formattedDate = formatDateDDMMYYYY(loginInfo.date);
+      if (daysDiff !== null && daysDiff >= 0) {
+        dateCellHTML = '<div class="login-cell"><span style="color:#333;">' + formattedDate + '</span><span class="login-date-info">(<span class="days-count">' + daysDiff + ' дн.</span> назад)</span></div>';
+      } else {
+        dateCellHTML = '<div class="login-cell"><span style="color:#333;">' + formattedDate + '</span></div>';
+      }
+    }
+    
+    let loginHTML = '<b style="color:#1e3c72;">' + t.login + '</b>';
+    if (info.class === 'critical') {
+      loginHTML = '<b class="login-name critical">' + t.login + '</b><span class="critical-badge">🚨 обучение/отстранение</span>';
+    } else if (isTrainee(loginInfo, t.prevCount, t.lastCount, sourceHasLoginDates)) {
+      loginHTML = '<b class="login-name trainee">' + t.login + ' *</b><span class="trainee-badge">ученик</span>';
+    }
+    
+    let period1HTML, period2HTML;
+    if (t.periodType === 'week') {
+      period1HTML = '<span class="week-badge">Нед. ' + t.period1 + '</span> <span style="color:#333;">' + t.prevCount + '</span>';
+      period2HTML = '<span class="week-badge current">Нед. ' + t.period2 + '</span> <span style="color:#333;">' + t.lastCount + '</span>';
+    } else {
+      period1HTML = '<span class="month-badge">' + t.period1 + '</span> <span style="color:#333;">' + t.prevCount + '</span>';
+      period2HTML = '<span class="month-badge current">' + t.period2 + '</span> <span style="color:#333;">' + t.lastCount + '</span>';
+    }
+    
+    const trendHTML = getTrendHTML(t.change, t.prevCount, t.lastCount, loginInfo, sourceHasLoginDates);
+    
+    const avgViolationsCellHTML = '<div class="avg-violations-cell"><span class="avg-value ' + avgViolationsClass + '">' + avgViolationsFormatted + '</span><span class="avg-label">наруш./нед.</span></div>';
+    const prevRowsCellHTML = '<div class="rows-cell"><span class="rows-value ' + prevRowsClass + '">' + prevRowsFormatted + '</span><span class="rows-label">строк/день за нед. ' + (t.period1 || '-') + '</span></div>';
+    const lastRowsCellHTML = '<div class="rows-cell"><span class="rows-value ' + lastRowsClass + '">' + lastRowsFormatted + '</span><span class="rows-label">строк/день за нед. ' + (t.period2 || '-') + '</span><span class="rows-diff ' + rowsDiffClass + '">' + rowsDiffText + '</span></div>';
+    const prevShiftsCellHTML = '<div class="shifts-cell"><span class="shifts-value ' + (t.prevWeekShifts === 0 ? 'zero' : '') + '">' + t.prevWeekShifts + '</span><span class="shifts-label">смен за нед. ' + (t.period1 || '-') + '</span></div>';
+    const lastShiftsCellHTML = '<div class="shifts-cell"><span class="shifts-value ' + (t.lastWeekShifts === 0 ? 'zero' : '') + '">' + t.lastWeekShifts + '</span><span class="shifts-label">смен за нед. ' + (t.period2 || '-') + '</span><span class="shifts-diff ' + shiftsDiffClass + '">' + shiftsDiffText + '</span></div>';
+    const prevErrorPercentCellHTML = '<div class="error-percent-cell"><span class="error-percent-value ' + prevErrorClass + '">' + prevErrorPercentFormatted + '</span><span class="error-percent-label">ошибок за нед. ' + (t.period1 || '-') + '</span></div>';
+    const lastErrorPercentCellHTML = '<div class="error-percent-cell"><span class="error-percent-value ' + lastErrorClass + '">' + lastErrorPercentFormatted + '</span><span class="error-percent-label">ошибок за нед. ' + (t.period2 || '-') + '</span><span class="error-percent-diff ' + errorPercentDiffClass + '">' + errorPercentDiffText + '</span></div>';
+    
+    tbody.insertAdjacentHTML('beforeend', '<tr><td><span class="rank ' + rankClass + '">' + (i+1) + '</span></td><td>' + loginHTML + '</td><td>' + dateCellHTML + '</td><td style="font-size:12px;color:#555;">' + t.company + '</td><td style="text-align:center;">' + period1HTML + '</td><td style="text-align:center;">' + period2HTML + '</td><td>' + avgViolationsCellHTML + '</td><td class="trend-' + info.class + '">' + trendHTML + '</td><td>' + prevRowsCellHTML + '</td><td>' + lastRowsCellHTML + '</td><td>' + prevShiftsCellHTML + '</td><td>' + lastShiftsCellHTML + '</td><td>' + prevErrorPercentCellHTML + '</td><td>' + lastErrorPercentCellHTML + '</td></tr>');
+  });
+  
+  const statsContainer = document.getElementById('trendStatsContainer');
+  if (filtered.length > 0) {
+    statsContainer.style.display = 'flex';
+    document.getElementById('statBetter').textContent = statBetter;
+    document.getElementById('statMedium').textContent = statMedium;
+    document.getElementById('statUnchanged').textContent = statUnchanged;
+    document.getElementById('statNew').textContent = statNew;
+    document.getElementById('statTrainee').textContent = statTrainee;
+    document.getElementById('statCritical').textContent = statCritical;
+  } else {
+    statsContainer.style.display = 'none';
+  }
+  
+  const counterEl = document.getElementById('traineeCounter');
+  if (periodType === 'weeks' && (week1Trainees > 0 || week2Trainees > 0)) {
+    counterEl.style.display = 'inline-flex';
+    document.getElementById('week1Label').textContent = 'Нед. ' + week1Num;
+    document.getElementById('week1Trainees').textContent = week1Trainees;
+    document.getElementById('week1Violations').textContent = week1Violations;
+    document.getElementById('week2Label').textContent = 'Нед. ' + week2Num;
+    document.getElementById('week2Trainees').textContent = week2Trainees;
+    document.getElementById('week2Violations').textContent = week2Violations;
+  } else {
+    counterEl.style.display = 'none';
+  }
+}
+
+function updateCompanyTrendTable(source, companyFilter, loginFilter, violationTypeFilter) {
+  const violations = source.violations;
+  const periodType = document.getElementById('companyTrendPeriod').value;
+  const thead = document.getElementById('companyTrendThead');
+  const subtitle = document.getElementById('companyTrendSubtitle');
+  const sourceHasLoginDates = Object.keys(source.loginDates || {}).length > 0;
+  
+  let filteredViolations = violations;
+  if (violationTypeFilter && violationTypeFilter !== 'all') {
+    const normalizedFilter = violationTypeFilter.toLowerCase().trim();
+    filteredViolations = violations.filter(function(v) {
+      const vType = (v.violationType || '').toLowerCase().trim();
+      return vType === normalizedFilter;
+    });
+  }
+  
+  const trendResult = calcCompanyTrend(filteredViolations, periodType);
+  
+  if (periodType === 'weeks') {
+    const weeks = trendResult.weeks;
+    if (weeks.length < 2) {
+      subtitle.textContent = 'Недостаточно данных для анализа';
+      thead.innerHTML = '<tr><th style="width:40px;">#</th><th>Компания / Тренд</th><th>Предыдущая неделя</th><th>Последняя неделя</th><th>Тренд</th><th style="width:30%;">Динамика</th></tr>';
+      document.querySelector('#companyTrendTable tbody').innerHTML = '';
+      return;
+    }
+    subtitle.textContent = 'Период: Неделя ' + weeks[0] + ' → Неделя ' + weeks[1];
+    thead.innerHTML = '<tr><th style="width:40px;">#</th><th>Компания / Тренд</th><th>Нед. ' + weeks[0] + '</th><th>Нед. ' + weeks[1] + '</th><th>Тренд</th><th style="width:30%;">Динамика</th></tr>';
+  } else {
+    const months = trendResult.months;
+    if (months.length < 2) {
+      subtitle.textContent = 'Недостаточно данных для анализа';
+      thead.innerHTML = '<tr><th style="width:40px;">#</th><th>Компания / Тренд</th><th>Месяц 1</th><th>Месяц 2</th><th>Тренд</th><th style="width:30%;">Динамика</th></tr>';
+      document.querySelector('#companyTrendTable tbody').innerHTML = '';
+      return;
+    }
+    subtitle.textContent = 'Период: ' + months[0] + ' → ' + months[1];
+    thead.innerHTML = '<tr><th style="width:40px;">#</th><th>Компания / Тренд</th><th>' + months[0] + '</th><th>' + months[1] + '</th><th>Тренд</th><th style="width:30%;">Динамика</th></tr>';
+  }
+  
+  let filtered = trendResult.companies.filter(function(t) {
+    if (companyFilter !== 'all' && t.company !== companyFilter) return false;
+    return t.total > 0;
+  });
+  
+  const sortType = document.getElementById('compTrendSort').value;
+  if (sortType === 'worse') filtered.sort(function(a,b) { return b.change - a.change; });
+  else if (sortType === 'better') filtered.sort(function(a,b) { return a.change - b.change; });
+  else filtered.sort(function(a,b) { return b.total - a.total; });
+  
+  const limit = document.getElementById('compTrendLimit').value;
+  if (limit !== 'all') filtered = filtered.slice(0, parseInt(limit));
+  const tbody = document.querySelector('#companyTrendTable tbody');
+  tbody.innerHTML = '';
+  const maxTotal = filtered.length > 0 ? Math.max.apply(null, filtered.map(function(t) { return t.total; }).concat([1])) : 1;
+  
+  filtered.forEach(function(t, i) {
+    const rankClass = i === 0 ? 'top1' : i === 1 ? 'top2' : i === 2 ? 'top3' : '';
+    const info = getTrendInfo(t.change, t.count1, t.count2, null, sourceHasLoginDates);
+    const changeAbs = Math.abs(t.change).toFixed(0);
+    const changeDisplay = t.change > 0 ? '+' + changeAbs + '%' : t.change < 0 ? changeAbs + '%' : '0%';
+    const barWidth = (t.total / maxTotal * 100).toFixed(0);
+    const trendHTML = getTrendHTML(t.change, t.count1, t.count2, null, sourceHasLoginDates);
+    let period1HTML, period2HTML;
+    if (t.periodType === 'week') {
+      period1HTML = '<span class="week-badge">Нед. ' + t.period1 + '</span> <span style="color:#333;">' + t.count1 + '</span>';
+      period2HTML = '<span class="week-badge current">Нед. ' + t.period2 + '</span> <span style="color:#333;">' + t.count2 + '</span>';
+    } else {
+      period1HTML = '<span class="month-badge">' + t.month1 + '</span> <span style="color:#333;">' + t.count1 + '</span>';
+      period2HTML = '<span class="month-badge current">' + t.month2 + '</span> <span style="color:#333;">' + t.count2 + '</span>';
+    }
+    tbody.insertAdjacentHTML('beforeend', '<tr><td><span class="rank ' + rankClass + '">' + (i+1) + '</span></td><td><div class="company-cell"><span class="company-name">' + t.company + '</span>' + trendHTML + '</div></td><td style="text-align:center;">' + period1HTML + '</td><td style="text-align:center;">' + period2HTML + '</td><td class="trend-' + info.class + '" style="text-align:center;">' + changeDisplay + '</td><td><div class="bar-cell"><div class="bar-fill" style="width:' + barWidth + '%"></div><span class="bar-value">' + t.total + '</span></div></td></tr>');
+  });
+}
+
+function getWeeksForLast3Months(violations) {
+  const allMonths = [...new Set(violations.map(function(v) { return v.month; }).filter(function(m) { return m; }))];
+  allMonths.sort(function(a,b) { return MONTH_ORDER.indexOf(a) - MONTH_ORDER.indexOf(b); });
+  if (allMonths.length < 3) return { period1Months: [], period2Month: null, last3Months: allMonths };
+  const last3Months = allMonths.slice(-3);
+  return { period1Months: last3Months.slice(0, 2), period2Month: last3Months[2], last3Months: last3Months };
+}
+
+function getWeeksForMonths(months) {
+  const monthWeekMap = {
+    'Июль': [27,30], 'Август': [31,35], 'Сентябрь': [36,39],
+    'Октябрь': [40,44], 'Ноябрь': [45,48], 'Декабрь': [49,52],
+    'Июнь': [23,26]
+  };
+  const weeks = [];
+  months.forEach(function(m) {
+    if (monthWeekMap[m]) {
+      for (let w = monthWeekMap[m][0]; w <= monthWeekMap[m][1]; w++) {
+        weeks.push(w);
+      }
+    }
+  });
+  return weeks;
+}
+</script>
+</body>
+</html>
