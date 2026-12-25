@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Дашборд ЗМРК.ЗБДФ</title>
+<!-- ✅ Telegram Web App SDK -->
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --tg-bg: var(--tg-theme-bg-color, #ffffff);
+    --tg-text: var(--tg-theme-text-color, #000000);
+    --tg-hint: var(--tg-theme-hint-color, #999999);
+    --tg-link: var(--tg-theme-link-color, #2481cc);
+    --tg-button: var(--tg-theme-button-color, #2481cc);
+    --tg-button-text: var(--tg-theme-button-text-color, #ffffff);
+    --tg-secondary-bg: var(--tg-theme-secondary-bg-color, #f0f2f5);
+  }
+  
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  
+  body { 
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
+    background: var(--tg-secondary-bg); 
+    color: var(--tg-text); 
+    padding: 12px;
+    padding-bottom: 80px;
+    min-height: 100vh;
+  }
+  
+  .header {
+    background: var(--tg-button);
+    color: var(--tg-button-text);
+    padding: 16px;
+    border-radius: 12px;
+    margin-bottom: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  }
+  .header h1 { font-size: 20px; margin-bottom: 4px; }
+  .header p { font-size: 12px; opacity: 0.9; }
+  
+  .user-info {
+    background: var(--tg-bg);
+    padding: 10px 14px;
+    border-radius: 10px;
+    margin-bottom: 12px;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .user-info .avatar {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    background: var(--tg-button);
+    color: var(--tg-button-text);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: bold;
+  }
+  
+  .card {
+    background: var(--tg-bg);
+    padding: 14px;
+    border-radius: 12px;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  .card h2 {
+    font-size: 15px;
+    color: var(--tg-text);
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--tg-secondary-bg);
+  }
+  
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .kpi-card {
+    background: var(--tg-bg);
+    padding: 12px;
+    border-radius: 10px;
+    border-left: 4px solid var(--tg-button);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  .kpi-label { font-size: 10px; color: var(--tg-hint); text-transform: uppercase; letter-spacing: 0.5px; }
+  .kpi-value { font-size: 22px; font-weight: bold; color: var(--tg-text); margin-top: 4px; }
+  .kpi-sub { font-size: 11px; color: var(--tg-hint); margin-top: 2px; }
+  
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .filter-group { flex: 1; min-width: 120px; }
+  .filter-group label { font-size: 11px; color: var(--tg-hint); font-weight: 600; display: block; margin-bottom: 4px; }
+  .filter-group select, .filter-group input {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--tg-secondary-bg);
+    border-radius: 8px;
+    font-size: 13px;
+    background: var(--tg-bg);
+    color: var(--tg-text);
+  }
+  
+  .btn {
+    padding: 10px 16px;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn-primary { background: var(--tg-button); color: var(--tg-button-text); }
+  .btn-primary:active { opacity: 0.8; transform: scale(0.98); }
+  .btn-secondary { background: var(--tg-secondary-bg); color: var(--tg-text); }
+  
+  .chart-container { position: relative; height: 250px; margin-top: 10px; }
+  
+  .upload-area {
+    border: 2px dashed var(--tg-button);
+    border-radius: 10px;
+    padding: 20px;
+    text-align: center;
+    background: var(--tg-bg);
+    cursor: pointer;
+    margin-bottom: 12px;
+  }
+  .upload-area:active { background: var(--tg-secondary-bg); }
+  
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  th { background: var(--tg-button); color: var(--tg-button-text); padding: 6px 4px; text-align: left; font-size: 10px; }
+  td { padding: 6px 4px; border-bottom: 1px solid var(--tg-secondary-bg); color: var(--tg-text); }
+  tr:nth-child(even) { background: var(--tg-secondary-bg); }
+  
+  .badge {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .badge-danger { background: #ffebee; color: #c62828; }
+  .badge-warning { background: #fff3e0; color: #e65100; }
+  .badge-success { background: #e8f5e9; color: #2e7d32; }
+  .badge-info { background: #e3f2fd; color: #1565c0; }
+  
+  .status {
+    padding: 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    margin-bottom: 12px;
+  }
+  .status.success { background: #d4edda; color: #155724; }
+  .status.error { background: #f8d7da; color: #721c24; }
+  .status.info { background: #d1ecf1; color: #0c5460; }
+  
+  .tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 12px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .tab {
+    padding: 8px 14px;
+    border-radius: 20px;
+    background: var(--tg-bg);
+    color: var(--tg-text);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    border: 1px solid var(--tg-secondary-bg);
+  }
+  .tab.active {
+    background: var(--tg-button);
+    color: var(--tg-button-text);
+    border-color: var(--tg-button);
+  }
+  
+  .hidden { display: none !important; }
+  
+  /* Адаптация под маленькие экраны */
+  @media (max-width: 360px) {
+    .kpi-value { font-size: 18px; }
+    body { padding: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📊 Дашборд ЗМРК.ЗБДФ</h1>
+  <p>Нарушения и производительность сотрудников</p>
+</div>
+
+<div class="user-info" id="userInfo">
+  <div class="avatar" id="userAvatar">?</div>
+  <div>
+    <div style="font-weight: 600;" id="userName">Загрузка...</div>
+    <div style="font-size: 11px; color: var(--tg-hint);" id="userStatus">Подключение к Telegram</div>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('overview')">📈 Обзор</div>
+  <div class="tab" onclick="switchTab('employees')">👥 Сотрудники</div>
+  <div class="tab" onclick="switchTab('upload')">📁 Загрузить</div>
+</div>
+
+<!-- ВКЛАДКА: ОБЗОР -->
+<div id="tab-overview">
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">Всего нарушений</div>
+      <div class="kpi-value" id="kpiTotal">0</div>
+      <div class="kpi-sub" id="kpiTotalSub">за период</div>
+    </div>
+    <div class="kpi-card" style="border-left-color: #f39c12;">
+      <div class="kpi-label">Пик месяца</div>
+      <div class="kpi-value" id="kpiMonth" style="font-size:18px;">-</div>
+      <div class="kpi-sub" id="kpiMonthSub">-</div>
+    </div>
+    <div class="kpi-card" style="border-left-color: #3498db;">
+      <div class="kpi-label">Пик недели</div>
+      <div class="kpi-value" id="kpiWeek" style="font-size:18px;">-</div>
+      <div class="kpi-sub" id="kpiWeekSub">-</div>
+    </div>
+    <div class="kpi-card" style="border-left-color: #27ae60;">
+      <div class="kpi-label">Компания-лидер</div>
+      <div class="kpi-value" id="kpiCompany" style="font-size:14px;">-</div>
+      <div class="kpi-sub" id="kpiCompanySub">-</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📅 Динамика по неделям</h2>
+    <div class="chart-container"><canvas id="weekChart"></canvas></div>
+  </div>
+
+  <div class="card">
+    <h2>🏆 Топ-5 сотрудников (нарушения)</h2>
+    <div id="topEmployees"></div>
+  </div>
+</div>
+
+<!-- ВКЛАДКА: СОТРУДНИКИ -->
+<div id="tab-employees" class="hidden">
+  <div class="filters">
+    <div class="filter-group">
+      <label>Логин (поиск)</label>
+      <input type="text" id="filterLogin" placeholder="Введите логин..." list="loginList">
+      <datalist id="loginList"></datalist>
+    </div>
+    <div class="filter-group">
+      <label>Тип нарушения</label>
+      <select id="filterViolationType">
+        <option value="all">Все типы</option>
+        <option value="ЗБДФ">ЗБДФ</option>
+        <option value="змрк">ЗМРК</option>
+      </select>
+    </div>
+  </div>
+  <button class="btn btn-primary" onclick="applyFilters()" style="width:100%; margin-bottom:12px;">🔍 Применить фильтры</button>
+  
+  <div class="card">
+    <h2>👥 Таблица сотрудников</h2>
+    <div style="overflow-x: auto;">
+      <table id="trendTable">
+        <thead>
+          <tr>
+            <th>#</th><th>Логин</th><th>Компания</th>
+            <th>Пред.</th><th>Тек.</th><th>Тренд</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ВКЛАДКА: ЗАГРУЗКА -->
+<div id="tab-upload" class="hidden">
+  <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+    <div style="font-size: 40px; margin-bottom: 8px;">📁</div>
+    <div style="font-weight: 600; margin-bottom: 4px;">Нажмите для загрузки Excel</div>
+    <div style="font-size: 12px; color: var(--tg-hint);">Формат: .xlsx, .xls</div>
+    <input type="file" id="fileInput" accept=".xlsx,.xls" style="display:none" onchange="handleFileSelect(event)">
+  </div>
+  <div id="statusMessage"></div>
+  <div id="debugLog" class="card hidden" style="font-size: 11px; font-family: monospace; max-height: 200px; overflow-y: auto;"></div>
+</div>
+
+<script>
+// ============================================
+// TELEGRAM WEB APP ИНТЕГРАЦИЯ
+// ============================================
+const tg = window.Telegram.WebApp;
+
+// Инициализация при загрузке
+document.addEventListener('DOMContentLoaded', function() {
+  // ✅ Сообщаем Telegram, что приложение готово
+  tg.ready();
+  
+  // ✅ Разворачиваем на весь экран
+  tg.expand();
+  
+  // ✅ Устанавливаем цвет шапки
+  tg.setHeaderColor(tg.themeParams.button_color || '#2481cc');
+  
+  // ✅ Получаем данные пользователя
+  const user = tg.initDataUnsafe?.user;
+  if (user) {
+    document.getElementById('userName').textContent = user.first_name + (user.last_name ? ' ' + user.last_name : '');
+    document.getElementById('userAvatar').textContent = user.first_name.charAt(0).toUpperCase();
+    document.getElementById('userStatus').textContent = '@' + (user.username || 'пользователь');
+    
+    // Логируем для отладки
+    console.log('Пользователь Telegram:', user);
+  } else {
+    document.getElementById('userName').textContent = 'Гость';
+    document.getElementById('userStatus').textContent = 'Запущено вне Telegram';
+  }
+  
+  // ✅ Настройка главной кнопки (опционально)
+  // tg.MainButton.setText('📊 Обновить данные');
+  // tg.MainButton.onClick(function() { applyFilters(); });
+  // tg.MainButton.show();
+  
+  // ✅ Вибрация при загрузке (если поддерживается)
+  if (tg.HapticFeedback) {
+    tg.HapticFeedback.impactOccurred('light');
+  }
+  
+  // Загружаем сохраненные данные из localStorage
+  loadFromBrowser();
+});
+
+// ============================================
+// ДАННЫЕ И СОСТОЯНИЕ
+// ============================================
+const dataSources = {};
+let activeSourceId = null;
+let charts = {};
+const CURRENT_DATE = new Date();
+const STORAGE_KEY = 'dashboard_zmrk_tg';
+const MONTH_ORDER = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+
+// ============================================
+// ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК
+// ============================================
+function switchTab(tabName) {
+  // Скрываем все вкладки
+  document.querySelectorAll('[id^="tab-"]').forEach(el => el.classList.add('hidden'));
+  document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+  
+  // Показываем нужную
+  document.getElementById('tab-' + tabName).classList.remove('hidden');
+  event.target.classList.add('active');
+  
+  // Вибрация при переключении
+  if (tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
+}
+
+// ============================================
+// ЗАГРУЗКА ФАЙЛА
+// ============================================
+function handleFileSelect(event) {
+  const files = event.target.files;
+  if (!files || files.length === 0) return;
+  const file = files[0];
+  
+  log('📁 Загрузка: ' + file.name);
+  
+  // Вибрация при начале загрузки
+  if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+  
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, {type: 'array', cellDates: false});
+      log('📑 Листов: ' + workbook.SheetNames.length);
+      
+      const violations = [];
+      let detailSheet = null, rowsSheet = null;
+      
+      for (let ni = 0; ni < workbook.SheetNames.length; ni++) {
+        const name = workbook.SheetNames[ni];
+        const lower = name.toLowerCase();
+        if (lower.includes('выжимка') && !lower.includes('топ')) detailSheet = workbook.Sheets[name];
+        if (lower.includes('собрано строк')) rowsSheet = workbook.Sheets[name];
+      }
+      
+      if (detailSheet) parseDetailSheet(detailSheet, violations);
+      let rowsData = rowsSheet ? parseRowsSheet(rowsSheet) : {};
+      
+      const sourceId = 'file_' + Date.now();
+      dataSources[sourceId] = {
+        id: sourceId,
+        name: file.name,
+        violations: violations,
+        rowsData: rowsData
+      };
+      activeSourceId = sourceId;
+      
+      saveToBrowser();
+      applyFilters();
+      showStatus('✅ Загружено: ' + violations.length + ' нарушений', 'success');
+      log('✅ Готово');
+      
+      // Переключаемся на обзор
+      document.querySelectorAll('.tab')[0].click();
+      
+    } catch (error) {
+      log('❌ Ошибка: ' + error.message);
+      showStatus('❌ Ошибка: ' + error.message, 'error');
+      if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  event.target.value = '';
+}
+
+function parseDetailSheet(sheet, violations) {
+  const data = XLSX.utils.sheet_to_json(sheet, {header: 1, raw: false, defval: ''});
+  if (!data || data.length === 0) return;
+  let headerIdx = -1;
+  const headers = {};
+  for (let i = 0; i < data.length; i++) {
+    const row = data[i];
+    if (!row) continue;
+    for (let j = 0; j < row.length; j++) {
+      const cell = String(row[j] || '').toLowerCase().trim();
+      if (cell.includes('логин') && cell.includes('наруш')) headers.login = j;
+      else if (cell === 'компания') headers.company = j;
+      else if (cell === 'неделя') headers.period = j;
+      else if (cell.includes('кратко об')) headers.violationType = j;
+    }
+    if (headers.login !== undefined && headers.company !== undefined) { headerIdx = i; break; }
+  }
+  if (headerIdx === -1) return;
+  for (let i = headerIdx + 1; i < data.length; i++) {
+    const row = data[i];
+    if (!row) continue;
+    const login = String(row[headers.login] || '').trim();
+    if (!login || login.toLowerCase().includes('итог')) continue;
+    const company = String(row[headers.company] || '').trim();
+    if (!company) continue;
+    let week = null, month = null;
+    if (headers.period !== undefined && row[headers.period]) {
+      const p = String(row[headers.period]).trim().toLowerCase();
+      if (p.includes('неделя')) {
+        const m = p.match(/(\d+)/);
+        if (m) {
+          week = parseInt(m[1]);
+          if (week >= 27 && week <= 30) month = 'Июль';
+          else if (week >= 31 && week <= 35) month = 'Август';
+          else if (week >= 36 && week <= 39) month = 'Сентябрь';
+          else if (week >= 40 && week <= 44) month = 'Октябрь';
+          else if (week >= 45 && week <= 48) month = 'Ноябрь';
+          else if (week >= 49) month = 'Декабрь';
+          else if (week >= 23 && week <= 26) month = 'Июнь';
+        }
+      }
+    }
+    let violationType = '';
+    if (headers.violationType !== undefined && row[headers.violationType]) {
+      const t = String(row[headers.violationType]).trim().toLowerCase();
+      if (t === 'збдф') violationType = 'ЗБДФ';
+      else if (t === 'змрк') violationType = 'змрк';
+    }
+    if (!month) continue;
+    violations.push({ login, company, month, week, violationType });
+  }
+}
+
+function parseRowsSheet(sheet) {
+  const data = XLSX.utils.sheet_to_json(sheet, {header: 1, raw: false, defval: ''});
+  if (!data || data.length === 0) return {};
+  let headerIdx = -1;
+  const headers = { week: 0, login: 1, rows: 2 };
+  for (let i = 0; i < Math.min(20, data.length); i++) {
+    const row = data[i];
+    if (!row) continue;
+    const rowStr = row.map(c => String(c||'').toLowerCase()).join('|');
+    if (rowStr.includes('неделя') && rowStr.includes('логин')) {
+      headerIdx = i;
+      row.forEach((cell, idx) => {
+        const s = String(cell||'').toLowerCase().trim();
+        if (s === 'неделя') headers.week = idx;
+        else if (s === 'логин') headers.login = idx;
+        else if (s.includes('собрано') && s.includes('строк')) headers.rows = idx;
+      });
+      break;
+    }
+  }
+  if (headerIdx === -1) return {};
+  const rowsData = {};
+  for (let i = headerIdx + 1; i < data.length; i++) {
+    const row = data[i];
+    if (!row) continue;
+    const login = String(row[headers.login]||'').trim();
+    const weekRaw = String(row[headers.week]||'').trim();
+    const rowsRaw = String(row[headers.rows]||'').trim();
+    if (!login) continue;
+    const weekMatch = weekRaw.match(/(\d+)/);
+    if (!weekMatch) continue;
+    const week = parseInt(weekMatch[1]);
+    const rowsCount = parseInt(rowsRaw.replace(/\s+/g,'')) || 0;
+    const key = login + '|' + week;
+    if (!rowsData[key]) rowsData[key] = { login, week, totalRows: 0, shifts: 0 };
+    rowsData[key].totalRows += rowsCount;
+    rowsData[key].shifts++;
+  }
+  const result = {};
+  Object.values(rowsData).forEach(item => {
+    if (!result[item.login]) result[item.login] = {};
+    result[item.login][item.week] = { totalRows: item.totalRows, shifts: item.shifts };
+  });
+  return result;
+}
+
+// ============================================
+// ФИЛЬТРАЦИЯ И ОТОБРАЖЕНИЕ
+// ============================================
+function applyFilters() {
+  const source = dataSources[activeSourceId];
+  if (!source) return;
+  
+  const loginFilter = document.getElementById('filterLogin').value.trim().toLowerCase();
+  const violationTypeFilter = document.getElementById('filterViolationType').value;
+  
+  let filtered = source.violations.filter(v => {
+    if (loginFilter && !v.login.toLowerCase().includes(loginFilter)) return false;
+    if (violationTypeFilter !== 'all' && v.violationType !== violationTypeFilter) return false;
+    return true;
+  });
+  
+  updateKPI(filtered, source);
+  updateWeekChart(source, filtered);
+  updateTopEmployees(filtered);
+  updateTrendTable(source, filtered, loginFilter, violationTypeFilter);
+  updateLoginList(source);
+}
+
+function updateKPI(filtered, source) {
+  document.getElementById('kpiTotal').textContent = filtered.length.toLocaleString('ru-RU');
+  document.getElementById('kpiTotalSub').textContent = 'из ' + source.violations.length + ' всего';
+  
+  const monthAgg = {};
+  filtered.forEach(v => { if (v.month) monthAgg[v.month] = (monthAgg[v.month]||0) + 1; });
+  const monthEntries = Object.entries(monthAgg);
+  if (monthEntries.length > 0) {
+    const maxMonth = monthEntries.reduce((a,b) => a[1] > b[1] ? a : b);
+    document.getElementById('kpiMonth').textContent = maxMonth[1].toLocaleString('ru-RU');
+    document.getElementById('kpiMonthSub').textContent = maxMonth[0];
+  }
+  
+  const weekAgg = {};
+  filtered.forEach(v => { if (v.week) weekAgg[v.week] = (weekAgg[v.week]||0) + 1; });
+  const weekEntries = Object.entries(weekAgg);
+  if (weekEntries.length > 0) {
+    const maxWeek = weekEntries.reduce((a,b) => a[1] > b[1] ? a : b);
+    document.getElementById('kpiWeek').textContent = maxWeek[1].toLocaleString('ru-RU');
+    document.getElementById('kpiWeekSub').textContent = 'Неделя ' + maxWeek[0];
+  }
+  
+  const companyAgg = {};
+  filtered.forEach(v => { companyAgg[v.company] = (companyAgg[v.company]||0) + 1; });
+  const companyEntries = Object.entries(companyAgg).sort((a,b) => b[1] - a[1]);
+  if (companyEntries.length > 0) {
+    document.getElementById('kpiCompany').textContent = companyEntries[0][0];
+    document.getElementById('kpiCompanySub').textContent = companyEntries[0][1] + ' нар.';
+  }
+}
+
+function updateWeekChart(source, filtered) {
+  if (typeof Chart === 'undefined') return;
+  if (charts.weekChart) charts.weekChart.destroy();
+  
+  const weekAgg = {};
+  filtered.forEach(v => { if (v.week) weekAgg[v.week] = (weekAgg[v.week]||0) + 1; });
+  const weekEntries = Object.entries(weekAgg)
+    .map(e => ({week: parseInt(e[0]), total: e[1]}))
+    .sort((a,b) => a.week - b.week)
+    .slice(-8);
+  
+  if (weekEntries.length === 0) return;
+  
+  charts.weekChart = new Chart(document.getElementById('weekChart'), {
+    type: 'line',
+    data: {
+      labels: weekEntries.map(w => 'Нед.' + w.week),
+      datasets: [{
+        label: 'Нарушения',
+        data: weekEntries.map(w => w.total),
+        borderColor: '#e74c3c',
+        backgroundColor: 'rgba(231,76,60,0.1)',
+        fill: true,
+        tension: 0.4,
+        pointRadius: 5,
+        pointBackgroundColor: '#e74c3c'
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.05)' } },
+        x: { grid: { display: false } }
+      }
+    }
+  });
+}
+
+function updateTopEmployees(filtered) {
+  const empAgg = {};
+  filtered.forEach(v => {
+    const key = v.login + '|' + v.company;
+    if (!empAgg[key]) empAgg[key] = { login: v.login, company: v.company, count: 0 };
+    empAgg[key].count++;
+  });
+  const top = Object.values(empAgg).sort((a,b) => b.count - a.count).slice(0, 5);
+  
+  const html = top.map((e, i) => `
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--tg-secondary-bg);">
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <span style="background: ${i===0?'#e74c3c':i===1?'#f39c12':'#3498db'}; color: white; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: bold;">${i+1}</span>
+        <div>
+          <div style="font-weight: 600; font-size: 13px;">${e.login}</div>
+          <div style="font-size: 11px; color: var(--tg-hint);">${e.company}</div>
+        </div>
+      </div>
+      <span class="badge badge-danger">${e.count} нар.</span>
+    </div>
+  `).join('');
+  
+  document.getElementById('topEmployees').innerHTML = html || '<div style="text-align:center; color: var(--tg-hint); padding: 20px;">Нет данных</div>';
+}
+
+function updateTrendTable(source, filtered, loginFilter, violationTypeFilter) {
+  const periodType = 'weeks';
+  const allWeeks = [...new Set(filtered.map(v => v.week).filter(w => w != null))].sort((a,b) => a-b);
+  if (allWeeks.length < 2) {
+    document.querySelector('#trendTable tbody').innerHTML = '<tr><td colspan="6" style="text-align:center; color: var(--tg-hint);">Недостаточно данных</td></tr>';
+    return;
+  }
+  const lastWeek = allWeeks[allWeeks.length - 1];
+  const prevWeek = allWeeks[allWeeks.length - 2];
+  
+  const grouped = {};
+  filtered.forEach(v => {
+    if (!grouped[v.login]) grouped[v.login] = { login: v.login, company: v.company, prev: 0, last: 0 };
+    if (v.week === prevWeek) grouped[v.login].prev++;
+    if (v.week === lastWeek) grouped[v.login].last++;
+  });
+  
+  let list = Object.values(grouped).filter(t => t.prev + t.last > 0);
+  list.sort((a,b) => b.last - a.last);
+  list = list.slice(0, 20);
+  
+  const tbody = document.querySelector('#trendTable tbody');
+  tbody.innerHTML = list.map((t, i) => {
+    let change = 0;
+    if (t.prev > 0) change = ((t.last - t.prev) / t.prev * 100).toFixed(0);
+    else if (t.last > 0) change = 100;
+    
+    let trendClass = 'badge-success';
+    let trendText = '✅';
+    if (change > 0) { trendClass = 'badge-danger'; trendText = '📈 +' + change + '%'; }
+    else if (change < -50) { trendClass = 'badge-success'; trendText = '📉 ' + change + '%'; }
+    else if (change < 0) { trendClass = 'badge-warning'; trendText = '📊 ' + change + '%'; }
+    
+    return `<tr>
+      <td>${i+1}</td>
+      <td><b>${t.login}</b></td>
+      <td style="font-size:10px;">${t.company}</td>
+      <td>${t.prev}</td>
+      <td>${t.last}</td>
+      <td><span class="badge ${trendClass}">${trendText}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function updateLoginList(source) {
+  const logins = [...new Set(source.violations.map(v => v.login))].sort();
+  const loginList = document.getElementById('loginList');
+  loginList.innerHTML = logins.map(l => `<option value="${l}">`).join('');
+}
+
+// ============================================
+// УТИЛИТЫ
+// ============================================
+function log(msg) {
+  const logDiv = document.getElementById('debugLog');
+  logDiv.classList.remove('hidden');
+  const time = new Date().toLocaleTimeString();
+  const entry = document.createElement('div');
+  entry.textContent = '[' + time + '] ' + msg;
+  logDiv.appendChild(entry);
+  logDiv.scrollTop = logDiv.scrollHeight;
+  console.log(msg);
+}
+
+function showStatus(msg, type) {
+  const div = document.getElementById('statusMessage');
+  div.className = 'status ' + type;
+  div.textContent = msg;
+  setTimeout(() => { div.textContent = ''; div.className = ''; }, 4000);
+}
+
+function saveToBrowser() {
+  try {
+    if (Object.keys(dataSources).length === 0) return;
+    const saveData = { sources: {}, activeSourceId };
+    Object.keys(dataSources).forEach(key => {
+      const s = dataSources[key];
+      saveData.sources[key] = {
+        id: s.id, name: s.name,
+        violations: s.violations,
+        rowsData: s.rowsData
+      };
+    });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+  } catch(e) { console.error(e); }
+}
+
+function loadFromBrowser() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (!saved) return;
+    const saveData = JSON.parse(saved);
+    Object.keys(dataSources).forEach(k => delete dataSources[k]);
+    Object.keys(saveData.sources).forEach(key => {
+      const s = saveData.sources[key];
+      dataSources[key] = { id: s.id, name: s.name, violations: s.violations, rowsData: s.rowsData };
+    });
+    activeSourceId = saveData.activeSourceId;
+    applyFilters();
+    log('💾 Данные восстановлены');
+  } catch(e) { console.error(e); }
+}
+
+// ============================================
+// TELEGRAM: ОТПРАВКА ДАННЫХ ОБРАТНО В БОТ
+// ============================================
+function sendDataToBot(data) {
+  // Отправляет данные обратно боту (если нужно)
+  tg.sendData(JSON.stringify(data));
+}
+
+// Пример: кнопка "Поделиться" через Telegram
+function shareReport() {
+  const total = document.getElementById('kpiTotal').textContent;
+  const text = `📊 Отчет по нарушениям ЗМРК\n\nВсего нарушений: ${total}\n\nОткрыть дашборд: ${window.location.href}`;
+  
+  // Используем встроенный метод Telegram для открытия ссылки
+  tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(window.location.href) + '&text=' + encodeURIComponent(text));
+}
+</script>
+</body>
+</html>
